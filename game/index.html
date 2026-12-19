@@ -104,6 +104,13 @@
   .floater.crit { font-size: 18px; }
   .floater.heal { font-size: 12px; }
   @keyframes floatUp { to { transform: translate(-50%, -170%); opacity: 0; } }
+  /* garden picker on the title */
+  #mapRow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 760px; margin: 16px auto 0; pointer-events: auto; }
+  .map-tab { font: inherit; font-size: 11px; letter-spacing: 1.5px; padding: 8px 13px 7px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent); background: color-mix(in srgb, var(--background) 72%, transparent); color: var(--foreground); cursor: pointer; transition: transform .12s ease, border-color .12s ease, color .12s ease; }
+  .map-tab:hover { transform: translateY(-2px); }
+  .map-tab.sel { border-color: var(--accent); color: var(--accent); }
+  .map-tab small { display: block; margin-top: 1px; font-size: 9px; letter-spacing: 1px; color: color-mix(in srgb, var(--foreground) 45%, var(--background)); }
+  #mapPickLine { margin: 10px 0 0; font-size: 13px; min-height: 18px; }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
      three.min.js beside the games, since a page opened from a file can load a
@@ -131,9 +138,11 @@
 
 <div id="title" class="screen show"><div>
   <h1>THORNBRAWL</h1>
-  <p>Six brawlers. One garden. Hold the line.</p>
+  <p>Six brawlers. Five gardens. Hold the line.</p>
   <div id="brawlers"></div>
-  <p><span class="key">A</span> <span class="key">D</span> pick a brawler · <span class="key">Space</span> to brawl</p>
+  <div id="mapRow" role="group" aria-label="Pick a garden"></div>
+  <p id="mapPickLine" class="dim"></p>
+  <p><span class="key">A</span> <span class="key">D</span> pick a brawler · <span class="key">W</span> <span class="key">S</span> pick a garden · <span class="key">Space</span> to brawl</p>
   <p class="dim"><span class="key">WASD</span> move · <span class="key">Shift</span> sprint · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · <span class="key">Right click</span> dash · <span class="key">E</span> super · <span class="key">?</span> controls</p>
 </div></div>
 
@@ -171,6 +180,7 @@
     <tr><td class="key">E</td><td>Super — slow to earn, and worth the wait</td></tr>
     <tr><td class="key">1 2 3</td><td>Pick a power-up from a chest</td></tr>
     <tr><td class="key">A D / ← →</td><td>Pick a brawler on the title</td></tr>
+    <tr><td class="key">W S / ↑ ↓</td><td>Pick a garden on the title — the scene behind the title swaps to it</td></tr>
     <tr><td class="key">Space</td><td>Start, play again</td></tr>
     <tr><td class="key">Esc / P</td><td>Pause, resume</td></tr>
     <tr><td class="key">Q</td><td>Quit a round back to the title, from a pause</td></tr>
@@ -408,7 +418,7 @@ let _helpFrom = 'title';
 // =============================================================================
 // THE GAME
 // =============================================================================
-const ARENA_X = 14, ARENA_Z = 9;   // half extents of the arena
+let ARENA_X = 14, ARENA_Z = 9;     // half extents of the garden being played, set by buildMap()
 const WIN_WAVE = 20;               // hold the garden this long and the run is won
 
 // ---------------------------------------------------------------------------
@@ -501,31 +511,108 @@ const ENEMY_TYPES = {
 const WAVE_UNLOCKS = { spitter: 2, sprinter: 3, bomber: 4, mimic: 5, shielder: 6, hexer: 7, stinger: 7, pyro: 8, splitter: 8, pollener: 9, trapper: 9, mason: 10, ram: 11, illusionist: 11, wisp: 12, spy: 12, vinelash: 13, turret: 14, cannoneer: 15, summoner: 16 };
 
 // ---------------------------------------------------------------------------
-// The garden map
+// The gardens: the same blocks and bushes, rearranged on somewhat bigger plots
 // ---------------------------------------------------------------------------
-const WALLS = [
-  { x: 0, z: -ARENA_Z - 0.7, w: ARENA_X * 2 + 2.8, d: 1.4 },
-  { x: 0, z: ARENA_Z + 0.7, w: ARENA_X * 2 + 2.8, d: 1.4 },
-  { x: -ARENA_X - 0.7, z: 0, w: 1.4, d: ARENA_Z * 2 + 2.8 },
-  { x: ARENA_X + 0.7, z: 0, w: 1.4, d: ARENA_Z * 2 + 2.8 },
-  { x: 0, z: 0, w: 2.6, d: 1.3 },
-  { x: -6, z: -2.9, w: 1.5, d: 1.5 },
-  { x: 6, z: -2.9, w: 1.5, d: 1.5 },
-  { x: -6, z: 2.9, w: 1.5, d: 1.5 },
-  { x: 6, z: 2.9, w: 1.5, d: 1.5 },
-  { x: -10.6, z: -5.9, w: 3.2, d: 1.4 },
-  { x: 10.6, z: -5.9, w: 3.2, d: 1.4 },
-  { x: -10.6, z: 5.9, w: 3.2, d: 1.4 },
-  { x: 10.6, z: 5.9, w: 3.2, d: 1.4 },
-  { x: 0, z: -7, w: 4.6, d: 1.1 },
-  { x: 0, z: 7, w: 4.6, d: 1.1 },
+// walls and bushes hold interior pieces only; buildMap() wraps the border around whatever size ax × az is.
+// start is where a round begins, chest where the starter chest sits, hazards where the boss rings open.
+const MAPS = [
+  {
+    id: 'garden', name: 'GARDEN', blurb: 'The original 28 × 18 plot. Six brawlers, one garden.',
+    ax: 14, az: 9,
+    start: [0, 4.6], chest: [6.5, 6.4],
+    hazards: [[-8.4, 2.6], [8.4, 2.6], [0, -4.6]],
+    walls: [
+      { x: 0, z: 0, w: 2.6, d: 1.3 },
+      { x: -6, z: -2.9, w: 1.5, d: 1.5 }, { x: 6, z: -2.9, w: 1.5, d: 1.5 },
+      { x: -6, z: 2.9, w: 1.5, d: 1.5 }, { x: 6, z: 2.9, w: 1.5, d: 1.5 },
+      { x: -10.6, z: -5.9, w: 3.2, d: 1.4 }, { x: 10.6, z: -5.9, w: 3.2, d: 1.4 },
+      { x: -10.6, z: 5.9, w: 3.2, d: 1.4 }, { x: 10.6, z: 5.9, w: 3.2, d: 1.4 },
+      { x: 0, z: -7, w: 4.6, d: 1.1 }, { x: 0, z: 7, w: 4.6, d: 1.1 },
+    ],
+    bushes: [
+      { x: -3.6, z: 3.8, r: 1.7 }, { x: 3.6, z: -3.8, r: 1.7 },
+      { x: -3.6, z: -3.8, r: 1.45 }, { x: 3.6, z: 3.8, r: 1.45 },
+      { x: -9.6, z: 0.6, r: 1.5 }, { x: 9.6, z: -0.6, r: 1.5 },
+    ],
+    spawns: [[-12.6, -7.4], [12.6, -7.4], [-12.6, 7.4], [12.6, 7.4], [0, -8.1], [0, 8.1], [-12.8, 0], [12.8, 0]],
+  },
+  {
+    id: 'turnstile', name: 'TURNSTILE', blurb: 'Four blocks turned ninety degrees. You circle, they circle.',
+    ax: 16, az: 10,
+    start: [0, 4.6], chest: [6.5, 6.4],
+    hazards: [[-9.6, 2.9], [9.6, 2.9], [0, -5.1]],
+    walls: [
+      { x: -5, z: -3.6, w: 3.2, d: 1.3 }, { x: 5, z: -3.6, w: 1.3, d: 3.2 },
+      { x: 5, z: 3.6, w: 3.2, d: 1.3 }, { x: -5, z: 3.6, w: 1.3, d: 3.2 },
+      { x: -12.6, z: -6.9, w: 3.2, d: 1.4 }, { x: 12.6, z: -6.9, w: 3.2, d: 1.4 },
+      { x: -12.6, z: 6.9, w: 3.2, d: 1.4 }, { x: 12.6, z: 6.9, w: 3.2, d: 1.4 },
+    ],
+    bushes: [
+      { x: 0, z: -2.2, r: 1.5 }, { x: 0, z: 2.2, r: 1.5 },
+      { x: -9, z: 0, r: 1.6 }, { x: 9, z: 0, r: 1.6 },
+      { x: -2.8, z: -6.6, r: 1.4 }, { x: 2.8, z: 6.6, r: 1.4 },
+    ],
+    spawns: [[-14.6, -8.4], [14.6, -8.4], [-14.6, 8.4], [14.6, 8.4], [0, -9.2], [0, 9.2], [-14.8, 0], [14.8, 0]],
+  },
+  {
+    id: 'long', name: 'LONG GARDEN', blurb: 'Stretched wide. Duels down the flanks, chaos in the middle.',
+    ax: 18, az: 9.5,
+    start: [0, 4.6], chest: [6.5, 6.4],
+    hazards: [[-11.8, 2.75], [11.8, 2.75], [0, -4.85]],
+    walls: [
+      { x: 0, z: 0, w: 2.6, d: 1.3 },
+      { x: -8.5, z: -3.2, w: 1.5, d: 1.5 }, { x: 8.5, z: -3.2, w: 1.5, d: 1.5 },
+      { x: -8.5, z: 3.2, w: 1.5, d: 1.5 }, { x: 8.5, z: 3.2, w: 1.5, d: 1.5 },
+      { x: -14.6, z: -6.6, w: 3.2, d: 1.4 }, { x: 14.6, z: -6.6, w: 3.2, d: 1.4 },
+      { x: -14.6, z: 6.6, w: 3.2, d: 1.4 }, { x: 14.6, z: 6.6, w: 3.2, d: 1.4 },
+      { x: 0, z: -7.8, w: 4.6, d: 1.1 }, { x: 0, z: 7.8, w: 4.6, d: 1.1 },
+    ],
+    bushes: [
+      { x: -5.4, z: 0, r: 1.6 }, { x: 5.4, z: 0, r: 1.6 },
+      { x: -12, z: 0.6, r: 1.5 }, { x: 12, z: -0.6, r: 1.5 },
+      { x: -5.4, z: 5.4, r: 1.45 }, { x: 5.4, z: -5.4, r: 1.45 },
+    ],
+    spawns: [[-16.6, -7.9], [16.6, -7.9], [-16.6, 7.9], [16.6, 7.9], [0, -8.9], [0, 8.9], [-16.8, 0], [16.8, 0]],
+  },
+  {
+    id: 'twin', name: 'TWIN PATCHES', blurb: 'Mirrored halves with a clean lane down the middle.',
+    ax: 17, az: 10,
+    start: [-5, 4.6], chest: [-9.2, 8.6],
+    hazards: [[-10.4, 2.2], [10.4, 2.2], [-4.1, 0.2]],
+    walls: [
+      { x: 0, z: 0, w: 1.5, d: 1.5 },
+      { x: -6.6, z: -2.8, w: 1.5, d: 1.5 }, { x: 6.6, z: -2.8, w: 1.5, d: 1.5 },
+      { x: -6.6, z: 2.8, w: 1.5, d: 1.5 }, { x: 6.6, z: 2.8, w: 1.5, d: 1.5 },
+      { x: -11.4, z: -6.2, w: 3.2, d: 1.4 }, { x: 11.4, z: -6.2, w: 3.2, d: 1.4 },
+      { x: -11.4, z: 6.2, w: 3.2, d: 1.4 }, { x: 11.4, z: 6.2, w: 3.2, d: 1.4 },
+      { x: -2.4, z: -5.4, w: 2.2, d: 1.2 }, { x: 2.4, z: -5.4, w: 2.2, d: 1.2 },
+      { x: -2.4, z: 5.4, w: 2.2, d: 1.2 }, { x: 2.4, z: 5.4, w: 2.2, d: 1.2 },
+    ],
+    bushes: [{ x: 0, z: -2.8, r: 1.5 }, { x: 0, z: 2.8, r: 1.5 }, { x: -9, z: 0, r: 1.5 }, { x: 9, z: 0, r: 1.5 }],
+    spawns: [[-15.6, -8.4], [15.6, -8.4], [-15.6, 8.4], [15.6, 8.4], [0, -9.1], [0, 9.1], [-15.8, 0], [15.8, 0]],
+  },
+  {
+    id: 'hedgerow', name: 'HEDGEROW', blurb: 'Three long low walls, offset. Lanes you can see over, not through.',
+    ax: 18, az: 10.5,
+    start: [-1, 4], chest: [6, 2.5],
+    hazards: [[-10.8, 3.05], [10.8, 3.05], [5.4, -3.6]],
+    walls: [
+      { x: -4, z: -5.4, w: 10, d: 1.0 },
+      { x: 4, z: 0, w: 10, d: 1.0 },
+      { x: -4, z: 5.4, w: 10, d: 1.0 },
+      { x: -14.6, z: -7.6, w: 3.2, d: 1.4 }, { x: 14.6, z: -7.6, w: 3.2, d: 1.4 },
+      { x: -14.6, z: 7.6, w: 3.2, d: 1.4 }, { x: 14.6, z: 7.6, w: 3.2, d: 1.4 },
+    ],
+    bushes: [
+      { x: -9.6, z: 0, r: 1.6 }, { x: 9.6, z: 0, r: 1.6 },
+      { x: -1.4, z: -2.6, r: 1.5 }, { x: 1.4, z: 2.6, r: 1.5 },
+      { x: -2.6, z: 7.4, r: 1.4 }, { x: 2.6, z: -7.4, r: 1.4 },
+    ],
+    spawns: [[-16.6, -8.9], [16.6, -8.9], [-16.6, 8.9], [16.6, 8.9], [0, -9.6], [0, 9.6], [-16.8, 0], [16.8, 0]],
+  },
 ];
-const BUSHES = [
-  { x: -3.6, z: 3.8, r: 1.7 }, { x: 3.6, z: -3.8, r: 1.7 },
-  { x: -3.6, z: -3.8, r: 1.45 }, { x: 3.6, z: 3.8, r: 1.45 },
-  { x: -9.6, z: 0.6, r: 1.5 }, { x: 9.6, z: -0.6, r: 1.5 },
-];
-const SPAWNS = [[-12.6, -7.4], [12.6, -7.4], [-12.6, 7.4], [12.6, 7.4], [0, -8.1], [0, 8.1], [-12.8, 0], [12.8, 0]];
+let mapIndex = 0, map = MAPS[0];
+let WALLS = [], BUSHES = [], SPAWNS = [], mapGroup = null;
 
 // ---------------------------------------------------------------------------
 // Upgrades: the roguelike chest pool
@@ -760,10 +847,14 @@ function aimPoint() {
 // Arena floor texture
 // ---------------------------------------------------------------------------
 function makeArenaTexture() {
+  // Drawn in the original's 1024 × 660 space and scaled with the garden, so the markings keep
+  // their size in world units instead of stretching with the arena.
+  const k = (ARENA_X * 2 + 2.8) / 30.8;
   const W = 1024, H = 660;
   const canvas = document.createElement('canvas');
-  canvas.width = W; canvas.height = H;
+  canvas.width = Math.round(W * k); canvas.height = Math.round(H * k);
   const g = canvas.getContext('2d');
+  g.scale(k, k);
   const light = PALETTE.mode === 'light';
   const base = mix(PALETTE.background, PALETTE.green, light ? 0.42 : 0.22);
   g.fillStyle = base;
@@ -774,7 +865,7 @@ function makeArenaTexture() {
     g.fillStyle = odd ? mix(base, PALETTE.green, light ? 0.2 : 0.12) : mix(base, PALETTE.background, light ? 0.2 : 0.12);
     g.fillRect(x, y, cell, cell);
   }
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < 900 * k * k; i++) {
     g.fillStyle = rgba(i % 2 ? PALETTE.green : PALETTE.background, 0.18);
     g.fillRect(random() * W, random() * H, 2 + random() * 3, 2 + random() * 3);
   }
@@ -872,24 +963,48 @@ function nearestEnemyTo(x, z, maxDist) {
 // ---------------------------------------------------------------------------
 // Build
 // ---------------------------------------------------------------------------
-function build() {
-  eyeMat = new THREE.MeshBasicMaterial({ color: PALETTE.background });
+// The garden itself: border, floor, walls and bushes. Rebuilt whenever the map changes, so every
+// piece of map state (burned bushes, health, temp walls) lives on the fresh arrays buildMap makes.
+function buildMap() {
+  map = MAPS[mapIndex];
+  ARENA_X = map.ax;
+  ARENA_Z = map.az;
+  WALLS = [
+    { x: 0, z: -ARENA_Z - 0.7, w: ARENA_X * 2 + 2.8, d: 1.4 },
+    { x: 0, z: ARENA_Z + 0.7, w: ARENA_X * 2 + 2.8, d: 1.4 },
+    { x: -ARENA_X - 0.7, z: 0, w: 1.4, d: ARENA_Z * 2 + 2.8 },
+    { x: ARENA_X + 0.7, z: 0, w: 1.4, d: ARENA_Z * 2 + 2.8 },
+    ...map.walls.map(w => ({ ...w })),
+  ];
+  BUSHES = map.bushes.map(b => ({ ...b, burned: false }));
+  SPAWNS = map.spawns.map(p => [...p]);
+
+  if (mapGroup) {
+    scene.remove(mapGroup);
+    const freed = new Set();
+    mapGroup.traverse(o => {
+      if (!o.isMesh) return;
+      if (o.geometry !== geo.bush && !freed.has(o.geometry)) { freed.add(o.geometry); o.geometry.dispose(); }
+      if (!freed.has(o.material)) {
+        freed.add(o.material);
+        if (o.material.map) o.material.map.dispose();
+        o.material.dispose();
+      }
+    });
+  }
+  mapGroup = new THREE.Group();
+  scene.add(mapGroup);
 
   // ---- arena floor: flat and unlit so it matches the page; a shadow catcher takes the shadows
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
-  outer.rotation.x = -Math.PI / 2;
-  outer.position.y = -0.03;
-  scene.add(outer);
-
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_X * 2 + 2.8, ARENA_Z * 2 + 2.8), new THREE.MeshBasicMaterial({ map: makeArenaTexture() }));
   floor.rotation.x = -Math.PI / 2;
-  scene.add(floor);
+  mapGroup.add(floor);
 
   const shadows = new THREE.Mesh(floor.geometry, new THREE.ShadowMaterial({ opacity: 0.22 }));
   shadows.rotation.x = -Math.PI / 2;
   shadows.position.y = 0.02;
   shadows.receiveShadow = true;
-  scene.add(shadows);
+  mapGroup.add(shadows);
 
   // ---- garden walls, with a mossy top
   const wallMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.background, 0.15), roughness: 0.85 });
@@ -898,10 +1013,10 @@ function build() {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w.w, 1.1, w.d), wallMat);
     mesh.position.set(w.x, 0.55, w.z);
     mesh.castShadow = mesh.receiveShadow = true;
-    scene.add(mesh);
+    mapGroup.add(mesh);
     const top = new THREE.Mesh(new THREE.BoxGeometry(w.w * 1.02, 0.06, w.d * 1.02), wallTopMat);
     top.position.set(w.x, 1.13, w.z);
-    scene.add(top);
+    mapGroup.add(top);
     w.mesh = mesh;                                          // the trapper can break these, and the map remembers
     w.top = top;
     w.broken = 0;
@@ -914,17 +1029,32 @@ function build() {
     const leaf = flat(new THREE.Mesh(geo.bush, bushMat));
     leaf.scale.setScalar(b.r);
     leaf.position.set(b.x, 0.03, b.z);
-    scene.add(leaf);
+    mapGroup.add(leaf);
     const shade = flat(new THREE.Mesh(geo.bush, bushDark));
     shade.scale.setScalar(b.r * 0.55);
     shade.position.set(b.x + b.r * 0.25, 0.035, b.z - b.r * 0.2);
-    scene.add(shade);
+    mapGroup.add(shade);
     const shade2 = flat(new THREE.Mesh(geo.bush, bushDark));
     shade2.scale.setScalar(b.r * 0.4);
     shade2.position.set(b.x - b.r * 0.3, 0.035, b.z + b.r * 0.25);
-    scene.add(shade2);
+    mapGroup.add(shade2);
     b.meshes = [leaf, shade, shade2];                        // the boss can burn them, and the map remembers
   }
+
+  // ---- the sun's shadow camera covers the whole garden, however big it is
+  const ext = Math.max(24, Math.hypot(ARENA_X, ARENA_Z) * 1.5);
+  Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext });
+  sun.shadow.camera.updateProjectionMatrix();
+}
+
+function build() {
+  eyeMat = new THREE.MeshBasicMaterial({ color: PALETTE.background });
+
+  // ---- the ground beyond the garden: flat and unlit so it matches the page
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
+  outer.rotation.x = -Math.PI / 2;
+  outer.position.y = -0.03;
+  scene.add(outer);
 
   // ---- the brawler
   playerGroup = new THREE.Group();
@@ -1061,6 +1191,8 @@ function build() {
   ammoPips = [...$('deckPips').querySelectorAll('.pip')];
   ammoFills = ammoPips.map(p => p.querySelector('i'));
   buildBrawlerCards();
+  buildMapTabs();
+  paintMap();
 
   // ---- input the frame doesn't cover: card picks and the browser's own menu
   addEventListener('contextmenu', event => event.preventDefault());   // no browser menu mid-fight
@@ -1117,6 +1249,30 @@ function chooseBrawler(i) {
   document.querySelectorAll('#brawlers .card').forEach((el, j) => el.classList.toggle('sel', j === brawlerIndex));
   paintPlayer();
   sound(420 + brawlerIndex * 140, 0.07, 'triangle', 620 + brawlerIndex * 120, 0.05);
+}
+
+// Each garden keeps its own best score. The original keeps the old key so scores already saved still count.
+function bestKey() {
+  return map.id === 'garden' ? 'best' : `best:${map.id}`;
+}
+
+function buildMapTabs() {
+  $('mapRow').innerHTML = MAPS.map((m, i) => `
+    <button class="map-tab${i === mapIndex ? ' sel' : ''}" type="button" data-i="${i}">${m.name} <small>${m.ax * 2} × ${m.az * 2}</small></button>`).join('');
+  $('mapRow').querySelectorAll('.map-tab').forEach(tab => tab.addEventListener('click', () => chooseMap(Number(tab.dataset.i))));
+}
+
+function paintMap() {
+  document.querySelectorAll('#mapRow .map-tab').forEach((el, j) => el.classList.toggle('sel', j === mapIndex));
+  $('mapPickLine').textContent = map.blurb;
+}
+
+function chooseMap(i) {
+  if (state !== 'title') return;
+  mapIndex = (i + MAPS.length) % MAPS.length;
+  sound(330 + mapIndex * 70, 0.08, 'triangle', 495 + mapIndex * 95, 0.07);
+  reset();                    // rebuilds the garden, reframes the camera and loads that garden's best
+  paintMap();
 }
 
 function paintPlayer() {
@@ -2191,9 +2347,9 @@ function startBossArena() {
   const savedFog = scene.fog.color.getHex();
   scene.background.set(mix(PALETTE.background, PALETTE.red, 0.4));
   scene.fog.color.set(scene.background.getHex());
-  const burned = shuffle([...BUSHES]).slice(0, 3);           // half the cover goes up in smoke
+  const burned = shuffle([...BUSHES]).slice(0, Math.ceil(BUSHES.length / 2));   // half the cover goes up in smoke
   for (const b of burned) { b.burned = true; for (const m of b.meshes) m.visible = false; }
-  const hazards = [[-8.4, 2.6], [8.4, 2.6], [0, -4.6]].map(([x, z]) => {
+  const hazards = map.hazards.map(([x, z]) => {
     const mesh = flat(new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 36), new THREE.MeshBasicMaterial({ color: PALETTE.red, transparent: true, opacity: 0.5, side: THREE.DoubleSide })));
     mesh.position.set(x, 0.05, z);
     mesh.scale.setScalar(2.4);
@@ -2805,6 +2961,10 @@ function updateChests(dt) {
 function resized() {
   // Nearly top-down: a flat 2D arena, with just enough tilt to give walls and bots a little depth.
   fitCamera(ARENA_X * 2 + 3, ARENA_Z * 2 + 3, { tilt: 1.32, target: [0, 0, 0], margin: 0.97 });
+  // The camera stands further back on the bigger plots and on tall windows, so push the fog out with it
+  // or the far rim of the garden fades into the background.
+  scene.fog.near = Math.max(60, camera.position.length() + ARENA_Z + 6);
+  scene.fog.far = scene.fog.near + 80;
 }
 
 function reset() {
@@ -2883,7 +3043,12 @@ function reset() {
   rootT = 0;
   facing = Math.PI;
   aim = Math.PI;
-  hero = { x: 0, z: 4.6, hp: maxHp(), radius: brawler.radius };
+
+  buildMap();                 // swap in the picked garden: border, floor, walls, bushes and spawns
+  resized();                  // frame the new plot and make sure the fog reaches its far rim
+  best = saved.get(bestKey(), null);
+  $('best').textContent = best === null ? '—' : formatScore(best);
+  hero = { x: map.start[0], z: map.start[1], hp: maxHp(), radius: brawler.radius };
 
   cardsOpen = false;
   cardChoices = [];
@@ -2899,7 +3064,7 @@ function reset() {
   $('brawlerName').textContent = `${brawler.name} · ${brawler.superName}`;
   $('wave').textContent = 'WAVE 1';
 
-  dropChest(6.5, 6.4, 1);   // a starter chest, a short walk from the spawn
+  dropChest(map.chest[0], map.chest[1], 1);   // a starter chest, a short walk from the spawn
 }
 
 // ---------------------------------------------------------------------------
@@ -3224,6 +3389,8 @@ function banner(text) {
 function screenInput(code) {
   const move = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[code];
   if (move) { chooseBrawler(brawlerIndex + move); return true; }
+  const turn = { ArrowUp: -1, KeyW: -1, ArrowDown: 1, KeyS: 1 }[code];
+  if (turn && state === 'title') { chooseMap(mapIndex + turn); return true; }   // gardens are picked from the title only
   if (code.startsWith('Digit') && code.length === 6) { chooseBrawler(Number(code.slice(5)) - 1); return true; }
   return false;
 }
@@ -3266,7 +3433,7 @@ function endRound(won, { title, detail } = {}) {
   if (state !== 'playing') return;
   // A first round that scored nothing sets no best worth cheering.
   const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
-  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  if (isBest) { best = score; saved.set(bestKey(), best); $('best').textContent = formatScore(best); }
   $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
   $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
   $('over-best').textContent = isBest ? 'New best!' : '';
