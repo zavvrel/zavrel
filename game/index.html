@@ -423,7 +423,7 @@ let _helpFrom = 'title';
 // THE GAME
 // =============================================================================
 let ARENA_X = 14, ARENA_Z = 9;     // half extents of the garden being played, set by buildMap()
-const WIN_WAVE = 20;               // hold the garden this long and the run is won
+const WIN_WAVE = Infinity;         // the garden never ends: outlast your own best
 
 // ---------------------------------------------------------------------------
 // Brawlers
@@ -653,8 +653,8 @@ const UPGRADES = [
     apply: () => { run.damageMul *= 1.15; } },
   { id: 'firerate', name: 'QUICK HANDS', desc: '12% faster firing.', rarity: 'common', weight: 0.55, max: 4,
     apply: () => { run.fireRateMul *= 0.88; } },
-  { id: 'reload', name: 'DEEP POCKETS', desc: 'You burn through ammo 15% slower.', rarity: 'common', max: 3,
-    apply: () => { run.drainMul *= 0.85; } },
+  { id: 'pressurepoint', name: 'PRESSURE POINT', desc: 'Shots fired at full ammo deal 25% more damage.', rarity: 'common', max: 2,
+    apply: () => { run.fullDamage += 0.25; } },
   { id: 'secondwind', name: 'SECOND WIND', desc: 'The empty pip comes back 35% faster.', rarity: 'common', max: 2,
     apply: () => { run.dryMul *= 0.65; } },
   { id: 'magnet', name: 'GOLDEN TOUCH', desc: 'Chests fly to you from twice as far.', rarity: 'common', max: 2,
@@ -713,7 +713,7 @@ const UPGRADES = [
     apply: () => { run.explodeRadius *= 1.6; run.explodeDamage += 0.3; } },
   { id: 'storm', name: 'STORM NEEDLE', desc: 'Sparks chain two more times. Needs Chain Spark.', rarity: 'epic', max: 1, need: 'chain',
     apply: () => { run.chainJumps += 2; } },
-  { id: 'headhunter', name: 'HEADHUNTER', desc: 'Takedowns refill two pips instead of one. Needs Deep Pockets.', rarity: 'epic', max: 1, need: 'reload',
+  { id: 'headhunter', name: 'HEADHUNTER', desc: 'Takedowns refill two pips instead of one.', rarity: 'epic', max: 1,
     apply: () => { run.killAmmo = 2; } },
 
   // ---- per-brawler tech: only the brawler named can ever be offered these
@@ -843,7 +843,7 @@ function newRun() {
     parryCdMul: 1, parryWindow: 0, pointBlank: 0, railPierce: 0, focusCdMul: 1, focusWindow: 0, focusPierce: false,
     overdriveBonus: 0, quickRefund: 0, gripChance: 0, hits: 0, popCdMul: 1, popDamage: 0.6, clusterPods: false,
     riposteCdMul: 1, riposteCounter: 1, rushHeal: 0, killHealPct: 0, bloomBonus: 0, reflect: 0, bloomPush: 0,    regenBoost: 1, execute: false, lastStand: false, momentum: 0, killReset: false, superReset: false,
-    slowField: 0, cardCount: 3, dashCdMul: 1,
+    slowField: 0, cardCount: 3, dashCdMul: 1, fullDamage: 0,
     owned: [], muts: new Set(),
   };
 }
@@ -1704,18 +1704,20 @@ function spawnShot(o) {
 
 function fireBrawler() {
   const f = brawler.fire;
+  const wasFull = ammo >= 3;                                   // read before the shot is spent
   ammo--;
   volley++;                                                   // one refund at most per shot fired
   const pellets = f.pellets + run.pelletsBonus;
   const spread = f.spread * run.spreadMul;
   const boost = overdrive > 0 ? 1.6 : 1;
+  const full = wasFull ? 1 + run.fullDamage : 1;               // PRESSURE POINT
   for (let i = 0; i < pellets; i++) {
     const offset = pellets > 1 ? (i / (pellets - 1) - 0.5) * spread : (random() - 0.5) * spread;
     const a = aim + offset;
     spawnShot({
       x: hero.x + Math.sin(a) * 0.2, z: hero.z + Math.cos(a) * 0.2,
       dx: Math.sin(a), dz: Math.cos(a),
-      speed: f.speed, damage: f.damage * boost * run.damageMul,
+      speed: f.speed, damage: f.damage * boost * run.damageMul * full,
       range: f.range * run.rangeMul, size: f.size * run.sizeMul, from: 'player', volley,
       pierce: run.railPierce + (run.muts.has('pierce') ? 1 : 0),
       explosive: f.explosive, lob: f.lob,
@@ -1788,14 +1790,14 @@ function updateShots(dt) {
     const s = shots[i];
 
     if (s.homing) {
-      const target = nearestEnemyTo(s.x, s.z, 6.5);
+      const target = nearestEnemyTo(s.x, s.z, 5.5);
       if (target) {
         const want = Math.atan2(target.x - s.x, target.z - s.z);
         const have = Math.atan2(s.dx, s.dz);
         let diff = want - have;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        const turn = clamp(diff, -3 * dt, 3 * dt);          // a nudge, not a magnet
+        const turn = clamp(diff, -1.6 * dt, 1.6 * dt);      // barely a nudge: it helps a near miss, nothing more
         s.dx = Math.sin(have + turn);
         s.dz = Math.cos(have + turn);
       }
@@ -2219,15 +2221,28 @@ function castSuper() {
 // ---------------------------------------------------------------------------
 function spawnEnemy(type, atX, atZ) {
   const def = ENEMY_TYPES[type];
-  const hpScale = 1 + (wave - 1) * 0.07;
-  const dmgScale = 1 + (wave - 1) * 0.14;
+  // Every third wave the garden takes a step up: slow at first, then it compounds hard.
+  const tier = Math.floor((wave - 1) / 3);
+  const ramp = tier * 0.12 + tier * tier * 0.045;
+  const hpScale = 1 + ramp;
+  const dmgScale = 1 + ramp * 0.8;
+  const speedScale = 1 + Math.min(0.55, tier * 0.035);
   const elite = type !== 'boss' && type !== 'mite' && type !== 'phantom' && wave >= 3 && random() < Math.min(0.32, 0.06 + wave * 0.008);
   // Bots come in sizes: a runt is quick and flimsy, a hulk is slow, fat and hits harder.
   const sizeRoll = random();
   const size = type === 'boss' || type === 'mite' || type === 'phantom' ? 1 : sizeRoll < 0.2 ? 0.78 : sizeRoll < 0.36 ? 1.32 : 1;
 
   let x = atX, z = atZ;
-  if (x === undefined) {
+  if (x === undefined && (type === 'boss' || type === 'brute')) {
+    // Big bots never start in a corner: they wedge there and never get out.
+    const wide = [[0, -ARENA_Z + 1.9], [0, ARENA_Z - 1.9], [-ARENA_X + 1.9, 0], [ARENA_X - 1.9, 0], [0, 0],
+      [-ARENA_X * 0.55, -ARENA_Z * 0.6], [ARENA_X * 0.55, ARENA_Z * 0.6], [-ARENA_X * 0.55, ARENA_Z * 0.6], [ARENA_X * 0.55, -ARENA_Z * 0.6]];
+    const open = wide.filter(([px, pz]) => !pointInWalls(px, pz, def.radius + 0.4) && Math.hypot(px - hero.x, pz - hero.z) > 4);
+    const pool = open.length ? open : wide;
+    let bestSpot = pool[0];
+    for (const p of pool) if (Math.hypot(p[0] - hero.x, p[1] - hero.z) > Math.hypot(bestSpot[0] - hero.x, bestSpot[1] - hero.z)) bestSpot = p;
+    [x, z] = bestSpot;
+  } else if (x === undefined) {
     let spawn = SPAWNS[Math.floor(random() * SPAWNS.length)];
     if (Math.hypot(spawn[0] - hero.x, spawn[1] - hero.z) < 7) {
       spawn = SPAWNS.reduce((best, p) => (Math.hypot(p[0] - hero.x, p[1] - hero.z) > Math.hypot(best[0] - hero.x, best[1] - hero.z) ? p : best), SPAWNS[0]);
@@ -2251,7 +2266,7 @@ function spawnEnemy(type, atX, atZ) {
   const e = {
     type, elite, size, x, z, radius: def.radius * (elite ? 1.12 : 1) * size, mesh,
     hp, maxHp: hp,
-    speed: def.speed * (1 + (wave - 1) * 0.03) * (elite ? 1.15 : 1) * (size > 1 ? 0.85 : size < 1 ? 1.25 : 1) * 1.08,
+    speed: def.speed * speedScale * (elite ? 1.15 : 1) * (size > 1 ? 0.85 : size < 1 ? 1.25 : 1) * 1.08,
     damage: (def.touch ?? 0) * dmgScale * (elite ? 1.3 : 1) * (size > 1 ? 1.3 : size < 1 ? 0.8 : 1),
     rangedDamage: (def.ranged?.damage ?? 0) * dmgScale,
     touchT: 0.6, shotT: 1 + random(), flash: 0, slowT: 0, poisonT: 0, poisonDps: 0,
@@ -2272,7 +2287,7 @@ function spawnEnemy(type, atX, atZ) {
 
 function waveComposition(w) {
   const list = [];
-  const grunts = Math.min(14, 3 + Math.floor(w * 1.1));
+  const grunts = Math.min(16, 4 + Math.floor(w * 1.1));
   for (let i = 0; i < grunts; i++) list.push('grunt');
   for (const [type, at] of Object.entries(WAVE_UNLOCKS)) {
     if (w < at) continue;
@@ -2280,12 +2295,11 @@ function waveComposition(w) {
     for (let i = 0; i < count; i++) list.push(type);
   }
   const surge = w % 4 === 0 && w % 5 !== 0;                  // every fourth wave the garden boils over
-  const cap = Math.min(26, 8 + Math.ceil(w * 1.2)) + (surge ? 6 : 0);
+  const cap = Math.min(32, 10 + Math.ceil(w * 1.3)) + (surge ? 6 : 0);
   while (list.length > cap) list.splice(Math.floor(random() * list.length), 1);
   if (w % 5 === 0) {
-    list.push('boss');
-    if (w >= 20) list.push('boss');                          // the last wave is a double Warden
-    if (w >= 10) { list.push('brute'); list.push('brute'); } // and bosses come with an escort
+    for (let i = 0; i <= Math.floor(w / 20); i++) list.push('boss');   // 1 Warden, 2 at wave 20, 3 at 40...
+    for (let i = 0; i < Math.min(4, Math.floor(w / 10)); i++) list.push('brute');
   }
   return shuffle(list);
 }
@@ -2298,7 +2312,8 @@ function nextWave() {
   $('wave').textContent = `WAVE ${wave}`;
   const boss = wave % 5 === 0;
   banner(boss ? `WAVE ${wave} · BOSS` : wave % 4 === 0 ? `WAVE ${wave} · SURGE` : `WAVE ${wave}`);
-  spawnQueue = waveComposition(wave).map((type, i) => ({ type, delay: 0.05 + i * 0.1 }));
+  // Spawns come in faster and faster: the first few give you a moment, then it pours.
+  spawnQueue = waveComposition(wave).map((type, i) => ({ type, delay: Math.max(0.07, 0.3 * Math.pow(0.93, i)) }));
   if (boss) {
     startBossArena();
     sound(147, 0.5, 'sawtooth', 147, 0.1);
@@ -2315,19 +2330,25 @@ function updateWaves(dt) {
     spawnQueue[0].delay -= dt;
     if (spawnQueue[0].delay <= 0) spawnEnemy(spawnQueue.shift().type);
   }
-  if (!enemies.length && !spawnQueue.length) {
-    if (!clearShown) {                                        // the garden is quiet — say so
+  const bossAlive = enemies.some(e => e.type === 'boss');
+  // The next wave starts while the last few stragglers are still alive: no dead air.
+  const windingDown = !spawnQueue.length && (enemies.length === 0 || (enemies.length <= 2 && !bossAlive));
+  if (windingDown) {
+    if (!clearShown) {                                        // the garden is thinning — say so
       clearShown = true;
       if (wave >= WIN_WAVE) {
         endRound(true, { title: 'GARDEN HELD', detail: `Wave ${wave} · ${kills} takedowns · ${formatScore(score)} pts` });
         return;
       }
-      if (wave > 0) { banner(`WAVE ${wave} CLEAR`); sound(520, 0.18, 'triangle', 780, 0.08); }
+      if (wave > 0) {
+        banner(enemies.length ? `WAVE ${wave} · PRESS ON` : `WAVE ${wave} CLEAR`);
+        sound(520, 0.18, 'triangle', 780, 0.08);
+      }
     }
     waveBreak -= dt;
-    if (waveBreak <= 0) { nextWave(); waveBreak = 0.9; }
+    if (waveBreak <= 0) { nextWave(); waveBreak = 0.7; }
   } else {
-    waveBreak = 0.9;
+    waveBreak = 0.7;
   }
 }
 
