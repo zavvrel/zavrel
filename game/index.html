@@ -51,6 +51,10 @@
   #deckPips { display: flex; gap: 6px; }
   #deckHint { font-size: 10px; letter-spacing: 1px; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
   #deckHint.need { color: var(--yellow); }
+  #dashRow { display: flex; align-items: center; gap: 4px; }
+  #dashRow .dashPip { width: 13px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--foreground) 18%, transparent); }
+  #dashRow .dashPip.full { background: var(--cyan); box-shadow: 0 0 6px color-mix(in srgb, var(--cyan) 45%, transparent); }
+  #dashRow .lbl { font-size: 9px; letter-spacing: 1px; color: color-mix(in srgb, var(--foreground) 45%, var(--background)); margin-left: 4px; }
   /* in a round the OS cursor is gone: the ground crosshair is the only pointer */
   body.ingame, body.ingame * { cursor: none !important; }
   #flash { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0; mix-blend-mode: screen; }
@@ -133,17 +137,18 @@
 </div>
 <div id="ammoDeck">
   <div id="deckPips"><span class="pip"><i></i></span><span class="pip"><i></i></span><span class="pip"><i></i></span></div>
+  <div id="dashRow"><span class="dashPip"></span><span class="dashPip"></span><span class="dashPip"></span><span class="lbl">DASH</span></div>
   <div id="deckHint">land shots to reload · a takedown refills a pip</div>
 </div>
 
 <div id="title" class="screen show"><div>
   <h1>THORNBRAWL</h1>
-  <p>Six brawlers. Five gardens. Hold the line.</p>
+  <p>Nine brawlers. Five gardens. Hold the line.</p>
   <div id="brawlers"></div>
   <div id="mapRow" role="group" aria-label="Pick a garden"></div>
   <p id="mapPickLine" class="dim"></p>
   <p><span class="key">A</span> <span class="key">D</span> pick a brawler · <span class="key">W</span> <span class="key">S</span> pick a garden · <span class="key">Space</span> to brawl</p>
-  <p class="dim"><span class="key">WASD</span> move · <span class="key">Shift</span> sprint · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · <span class="key">Right click</span> dash · <span class="key">E</span> super · <span class="key">?</span> controls</p>
+  <p class="dim"><span class="key">WASD</span> move · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · <span class="key">Shift</span> dash · <span class="key">E</span> super · <span class="key">?</span> controls</p>
 </div></div>
 
 <div id="paused" class="screen"><div>
@@ -173,8 +178,7 @@
     <tr><td class="key">WASD / arrows</td><td>Move</td></tr>
     <tr><td class="key">Mouse</td><td>Aim</td></tr>
     <tr><td class="key">Left click</td><td>Shoot · <span class="key">Space</span> also fires</td></tr>
-    <tr><td class="key">Right click</td><td>Dash 2.5 tiles · you slip through attacks while dashing</td></tr>
-    <tr><td class="key">Shift</td><td>Sprint</td></tr>
+    <tr><td class="key">Shift / right click</td><td>Dash · three charges · you slip through attacks while dashing</td></tr>
     <tr><td class="key">Ammo</td><td>Reload by landing shots — every hit fills the next pip, and a takedown refills a whole one</td></tr>
     <tr><td class="key">Tempo</td><td>Takedowns that keep coming chain into a combo — the counter climbs and so does the score</td></tr>
     <tr><td class="key">E</td><td>Super — slow to earn, and worth the wait</td></tr>
@@ -326,11 +330,11 @@ addEventListener('resize', () => {
 const ACTIONS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
   action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
-  super: ['KeyE'], deflect: ['KeyF'], sprint: ['ShiftLeft', 'ShiftRight'],
+  super: ['KeyE'], dash: ['ShiftLeft', 'ShiftRight'],
 };
 // A few binds are the player's to change, from the Esc menu. They are kept in localStorage.
-const KEYBINDABLE = ['action', 'super', 'deflect', 'sprint', 'pause'];
-const BIND_LABELS = { action: 'SHOOT', super: 'SUPER', deflect: 'TECH', sprint: 'SPRINT', pause: 'PAUSE' };
+const KEYBINDABLE = ['action', 'super', 'dash', 'pause'];
+const BIND_LABELS = { action: 'SHOOT', super: 'SUPER', dash: 'DASH', pause: 'PAUSE' };
 let binds = saved.get('binds', {});
 let editingBind = null;
 function applyBinds() {
@@ -427,21 +431,21 @@ const WIN_WAVE = 20;               // hold the garden this long and the run is w
 const BRAWLERS = [
   {
     id: 'grizz', name: 'GRIZZ', role: 'BRUISER', blurb: 'Shotgun spread. Huge health.',
-    hp: 5600, speed: 5.4, radius: 0.55, reload: 1.6, charge: 0.005, superName: 'SHOCKWAVE',
+    hp: 5600, speed: 5.4, radius: 0.55, reload: 1.5, charge: 0.005, superName: 'SHOCKWAVE',
     color: PALETTE.orange, trim: PALETTE.red,
-    fire: { cooldown: 0.7, pellets: 5, spread: 0.42, damage: 250, speed: 16, range: 7, size: 0.15 },
+    fire: { cooldown: 0.7, pellets: 5, spread: 0.42, damage: 240, speed: 16, range: 7, size: 0.15 },
     stats: { hp: 0.95, speed: 0.55, range: 0.4 },
   },
   {
     id: 'pip', name: 'PIP', role: 'MARKSMAN', blurb: 'One long needle. Fragile.',
-    hp: 3400, speed: 5.8, radius: 0.45, reload: 1.7, charge: 0.02, superName: 'RAIL SHOT',
+    hp: 3300, speed: 5.8, radius: 0.45, reload: 1.7, charge: 0.02, superName: 'RAIL SHOT',
     color: PALETTE.cyan, trim: PALETTE.blue,
     fire: { cooldown: 0.62, pellets: 1, spread: 0, damage: 760, speed: 26, range: 13, size: 0.12 },
     stats: { hp: 0.45, speed: 0.7, range: 0.95 },
   },
   {
     id: 'jolt', name: 'JOLT', role: 'SKIRMISHER', blurb: 'A steady stream of trouble.',
-    hp: 4000, speed: 6.0, radius: 0.45, reload: 1.2, charge: 0.006, superName: 'OVERDRIVE',
+    hp: 3900, speed: 6.0, radius: 0.45, reload: 1.2, charge: 0.006, superName: 'OVERDRIVE',
     color: PALETTE.yellow, trim: PALETTE.magenta,
     fire: { cooldown: 0.18, pellets: 1, spread: 0.06, damage: 200, speed: 22, range: 9, size: 0.1 },
     stats: { hp: 0.6, speed: 0.75, range: 0.6 },
@@ -450,13 +454,13 @@ const BRAWLERS = [
     id: 'cinder', name: 'CINDER', role: 'BOMBER', blurb: 'Lobs seed pods that burst.',
     hp: 3800, speed: 5.3, radius: 0.45, reload: 1.5, charge: 0.02, superName: 'METEOR FALL',
     color: PALETTE.orange, trim: PALETTE.magenta,
-    fire: { cooldown: 0.75, pellets: 1, spread: 0, damage: 430, speed: 13, range: 9.5, size: 0.2, explosive: true, lob: true },
+    fire: { cooldown: 0.8, pellets: 1, spread: 0, damage: 430, speed: 13, range: 9.5, size: 0.2, explosive: true, lob: true },
     stats: { hp: 0.5, speed: 0.6, range: 0.7 },
     explodeMul: 2.4,
   },
   {
     id: 'thorn', name: 'THORN', role: 'RUSHER', blurb: 'Three claws, point blank.',
-    hp: 4600, speed: 6.2, radius: 0.5, reload: 1.4, charge: 0.005, superName: 'BULL RUSH',
+    hp: 4500, speed: 6.2, radius: 0.5, reload: 1.4, charge: 0.005, superName: 'BULL RUSH',
     color: PALETTE.red, trim: PALETTE.orange,
     fire: { cooldown: 0.42, pellets: 3, spread: 0.75, damage: 300, speed: 24, range: 3.0, size: 0.34 },
     stats: { hp: 0.8, speed: 0.95, range: 0.2 },
@@ -464,11 +468,32 @@ const BRAWLERS = [
   },
   {
     id: 'moss', name: 'MOSS', role: 'KEEPER', blurb: 'Heals fast. Refuses to fall.',
-    hp: 4400, speed: 5.4, radius: 0.5, reload: 1.5, charge: 0.008, superName: 'BLOOM',
+    hp: 4300, speed: 5.4, radius: 0.5, reload: 1.5, charge: 0.008, superName: 'BLOOM',
     color: PALETTE.green, trim: PALETTE.cyan,
     fire: { cooldown: 0.5, pellets: 2, spread: 0.3, damage: 300, speed: 20, range: 9, size: 0.16 },
     stats: { hp: 0.75, speed: 0.65, range: 0.6 },
     regenMul: 1.8, regenDelay: 2,
+  },
+  {
+    id: 'sable', name: 'SABLE', role: 'DUELIST', blurb: 'Heavy blade shots. Finishes the weak.',
+    hp: 4200, speed: 5.9, radius: 0.48, reload: 1.5, charge: 0.009, superName: 'CULL',
+    color: PALETTE.magenta, trim: PALETTE.red,
+    fire: { cooldown: 0.5, pellets: 2, spread: 0.2, damage: 330, speed: 23, range: 6.5, size: 0.2 },
+    stats: { hp: 0.68, speed: 0.78, range: 0.45 },
+  },
+  {
+    id: 'wren', name: 'WREN', role: 'WARDEN', blurb: 'Tanky. Shapes the garden to hold a line.',
+    hp: 5000, speed: 5.1, radius: 0.55, reload: 1.7, charge: 0.007, superName: 'HEDGE MAZE',
+    color: PALETTE.green, trim: PALETTE.yellow,
+    fire: { cooldown: 0.62, pellets: 3, spread: 0.5, damage: 260, speed: 18, range: 5.5, size: 0.18 },
+    stats: { hp: 0.85, speed: 0.5, range: 0.35 },
+  },
+  {
+    id: 'nix', name: 'NIX', role: 'ASSASSIN', blurb: 'Quick, slippery, and always behind you.',
+    hp: 3600, speed: 6.4, radius: 0.42, reload: 1.2, charge: 0.008, superName: 'SHADOW STEP',
+    color: PALETTE.cyan, trim: PALETTE.magenta,
+    fire: { cooldown: 0.34, pellets: 3, spread: 0.65, damage: 220, speed: 25, range: 3.4, size: 0.3 },
+    stats: { hp: 0.42, speed: 1, range: 0.15 },
   },
 ];
 let brawlerIndex = 0;
@@ -517,7 +542,7 @@ const WAVE_UNLOCKS = { spitter: 2, sprinter: 3, bomber: 4, mimic: 5, shielder: 6
 // start is where a round begins, chest where the starter chest sits, hazards where the boss rings open.
 const MAPS = [
   {
-    id: 'garden', name: 'GARDEN', blurb: 'The original 28 × 18 plot. Six brawlers, one garden.',
+    id: 'garden', name: 'GARDEN', blurb: 'The original 28 × 18 plot. The classic garden.',
     ax: 14, az: 9,
     start: [0, 4.6], chest: [6.5, 6.4],
     hazards: [[-8.4, 2.6], [8.4, 2.6], [0, -4.6]],
@@ -692,32 +717,32 @@ const UPGRADES = [
     apply: () => { run.killAmmo = 2; } },
 
   // ---- per-brawler tech: only the brawler named can ever be offered these
-  { id: 'ironbarrel', name: 'IRON BARREL', desc: 'Your barrel slap returns 40% faster and holds 0.25s longer.', rarity: 'epic', max: 1, brawler: 'grizz',
-    apply: () => { run.parryCdMul *= 0.6; run.parryWindow += 0.25; } },
+  { id: 'ironbarrel', name: 'IRON BOOTS', desc: 'Dash charges return 45% faster.', rarity: 'epic', max: 1, brawler: 'grizz',
+    apply: () => { run.dashCdMul *= 1.45; } },
   { id: 'pointblank', name: 'POINT BLANK', desc: 'Shots within 2.5 steps hit 35% harder.', rarity: 'rare', max: 2, brawler: 'grizz',
     apply: () => { run.pointBlank += 0.35; } },
   { id: 'choke', name: 'FULL CHOKE', desc: 'Tighter spread and +15% range.', rarity: 'rare', max: 2, brawler: 'grizz',
     apply: () => { run.spreadMul *= 0.65; run.rangeMul *= 1.15; } },
   { id: 'railext', name: 'RAIL EXTENSION', desc: 'Your shots pierce one more bot.', rarity: 'epic', max: 2, brawler: 'pip',
     apply: () => { run.railPierce += 1; } },
-  { id: 'steadybreath', name: 'STEADY BREATH', desc: 'LOCK-IN returns 35% faster and holds 0.4s longer.', rarity: 'rare', max: 1, brawler: 'pip',
-    apply: () => { run.focusCdMul *= 0.65; run.focusWindow += 0.4; } },
-  { id: 'throughline', name: 'THROUGH LINE', desc: 'LOCK-IN shots pierce.', rarity: 'epic', max: 1, brawler: 'pip',
-    apply: () => { run.focusPierce = true; } },
+  { id: 'steadybreath', name: 'STEADY BREATH', desc: 'Shots have 30% less spread.', rarity: 'rare', max: 1, brawler: 'pip',
+    apply: () => { run.spreadMul *= 0.7; } },
+  { id: 'throughline', name: 'THROUGH LINE', desc: '+25% shot range.', rarity: 'epic', max: 1, brawler: 'pip',
+    apply: () => { run.rangeMul *= 1.25; } },
   { id: 'overclock', name: 'OVERCLOCK', desc: 'OVERDRIVE lasts 2.5s longer.', rarity: 'epic', max: 2, brawler: 'jolt',
     apply: () => { run.overdriveBonus += 2.5; } },
   { id: 'hairtrigger', name: 'HAIR TRIGGER', desc: 'Every 5th hit refunds a pip.', rarity: 'rare', max: 1, brawler: 'jolt',
     apply: () => { run.quickRefund = 5; } },
   { id: 'staticgrip', name: 'STATIC GRIP', desc: 'Hits have a 25% chance to lock bots in place.', rarity: 'rare', max: 2, brawler: 'jolt',
     apply: () => { run.gripChance += 0.25; } },
-  { id: 'fusecutter', name: 'FUSE CUTTER', desc: 'POP returns 40% faster and bursts 50% harder.', rarity: 'epic', max: 1, brawler: 'cinder',
-    apply: () => { run.popCdMul *= 0.6; run.popDamage += 0.3; } },
+  { id: 'fusecutter', name: 'FUSE CUTTER', desc: 'Explosions deal 25% more damage.', rarity: 'epic', max: 1, brawler: 'cinder',
+    apply: () => { run.explodeDamage += 0.25; } },
   { id: 'heavyshell', name: 'HEAVY SHELL', desc: 'Explosions reach 25% wider.', rarity: 'rare', max: 2, brawler: 'cinder',
     apply: () => { run.explodeRadius *= 1.25; } },
   { id: 'clusterpods', name: 'CLUSTER PODS', desc: 'Landed pods split into two mini-pods.', rarity: 'epic', max: 1, brawler: 'cinder',
     apply: () => { run.clusterPods = true; } },
-  { id: 'ripostemaster', name: 'RIPOSTE MASTER', desc: 'RIPOSTE returns 40% faster and counters 60% harder.', rarity: 'epic', max: 1, brawler: 'thorn',
-    apply: () => { run.riposteCdMul *= 0.6; run.riposteCounter += 0.6; } },
+  { id: 'ripostemaster', name: 'BLOODLUST', desc: 'Dash charges return 35% faster and takedowns heal 3%.', rarity: 'epic', max: 1, brawler: 'thorn',
+    apply: () => { run.dashCdMul *= 1.35; run.killHealPct += 0.03; } },
   { id: 'bloodtrail', name: 'BLOOD TRAIL', desc: 'Your rush heals 6% of your health per bot it tears through.', rarity: 'rare', max: 1, brawler: 'thorn',
     apply: () => { run.rushHeal += 0.06; } },
   { id: 'feralheart', name: 'FERAL HEART', desc: 'Takedowns mend 5% of your health.', rarity: 'rare', max: 2, brawler: 'thorn',
@@ -736,9 +761,9 @@ const UPGRADES = [
     apply: () => { run.lastStand = true; } },
   { id: 'momentum', name: 'MOMENTUM', desc: '+20% damage while you are moving.', rarity: 'rare', max: 2,
     apply: () => { run.momentum += 0.2; } },
-  { id: 'killchain', name: 'KILL CHAIN', desc: 'Takedowns reset your attack tech.', rarity: 'epic', max: 1,
+  { id: 'killchain', name: 'KILL CHAIN', desc: 'Takedowns refill a dash charge.', rarity: 'epic', max: 1,
     apply: () => { run.killReset = true; } },
-  { id: 'conductor', name: 'SUPER CONDUCTOR', desc: 'Casting your super resets your attack tech.', rarity: 'epic', max: 1,
+  { id: 'conductor', name: 'SUPER CONDUCTOR', desc: 'Casting your super refills every dash charge.', rarity: 'epic', max: 1,
     apply: () => { run.superReset = true; } },
   { id: 'fourthdraw', name: 'FOURTH DRAW', desc: 'Chests offer four cards instead of three.', rarity: 'rare', max: 1,
     apply: () => { run.cardCount = 4; } },
@@ -770,11 +795,7 @@ let sinceHit = 99, overdrive = 0, facing = Math.PI, aim = Math.PI, bannerT = 0, 
 // Ammo never refills on its own: every shot you land pays part of itself back, a takedown refills a
 // whole pip, and running dry slowly creeps one pip back so you are never stuck.
 let ammoFill = 0, volley = 0, refundedVolley = -1;
-let ammoPips = [], ammoFills = [];
-let parryT = 0, deflectCd = 0;              // GRIZZ's hidden barrel slap (F)
-let focusT = 0, focusCd = 0;                // PIP's LOCK-IN: a steadied shot (F)
-let riposteT = 0, riposteCd = 0;            // THORN's RIPOSTE: claws out for the next hit (F)
-let popCd = 0;                             // CINDER's POP: burst every pod in the air (F)
+let ammoPips = [], ammoFills = [], dashPips = [];
 let shieldT = 0;                            // MOSS's Bloom: a few seconds of armor
 let fovPunch = 0, superReadyPrev = false;
 let run = null;
@@ -791,7 +812,8 @@ let heroMoving = false;
 let tempWalls = [];                        // bramble blocks the mason grows
 let bossArena = null;                      // the garden's mood while a boss is alive
 let fires = [];                           // flames the pyro and the cannoneer leave behind
-let dashT = 0, dashCd = 0, dashX = 0, dashZ = 1;   // the right-click dash, and its breath of invulnerability
+let dashT = 0, dashCd = 0, dashCharges = 3, dashX = 0, dashZ = 1;   // three short dashes, each with a breath of invulnerability
+const DASH_CHARGES = 3, DASH_RECHARGE = 0.9, DASH_TIME = 0.12, DASH_SPEED = 11.7;   // 1.4 tiles per charge
 let doubtT = 0;                           // the illusionist's wobble: a little slower to fire while it lasts
 let pressure = 0, pressureWarned = false;  // the garden closing in: a way to lose that is not dying
 const _proj = new THREE.Vector3();         // reused for putting labels over the world
@@ -820,9 +842,8 @@ function newRun() {
     drainMul: 1, dryMul: 1, killAmmo: 1, overflow: false, fullSpeed: 1, pickupRange: 1, deathBlast: false,
     parryCdMul: 1, parryWindow: 0, pointBlank: 0, railPierce: 0, focusCdMul: 1, focusWindow: 0, focusPierce: false,
     overdriveBonus: 0, quickRefund: 0, gripChance: 0, hits: 0, popCdMul: 1, popDamage: 0.6, clusterPods: false,
-    riposteCdMul: 1, riposteCounter: 1, rushHeal: 0, killHealPct: 0, bloomBonus: 0, reflect: 0, bloomPush: 0,
-    regenBoost: 1, execute: false, lastStand: false, momentum: 0, killReset: false, superReset: false,
-    slowField: 0, cardCount: 3,
+    riposteCdMul: 1, riposteCounter: 1, rushHeal: 0, killHealPct: 0, bloomBonus: 0, reflect: 0, bloomPush: 0,    regenBoost: 1, execute: false, lastStand: false, momentum: 0, killReset: false, superReset: false,
+    slowField: 0, cardCount: 3, dashCdMul: 1,
     owned: [], muts: new Set(),
   };
 }
@@ -1190,6 +1211,7 @@ function build() {
   // ---- HUD bits
   ammoPips = [...$('deckPips').querySelectorAll('.pip')];
   ammoFills = ammoPips.map(p => p.querySelector('i'));
+  dashPips = [...$('dashRow').querySelectorAll('.dashPip')];
   buildBrawlerCards();
   buildMapTabs();
   paintMap();
@@ -1684,10 +1706,8 @@ function fireBrawler() {
   const f = brawler.fire;
   ammo--;
   volley++;                                                   // one refund at most per shot fired
-  const locked = focusT > 0;                                   // LOCK-IN steadies this one shot
-  if (locked) focusT = 0;
   const pellets = f.pellets + run.pelletsBonus;
-  const spread = locked ? 0 : f.spread * run.spreadMul;
+  const spread = f.spread * run.spreadMul;
   const boost = overdrive > 0 ? 1.6 : 1;
   for (let i = 0; i < pellets; i++) {
     const offset = pellets > 1 ? (i / (pellets - 1) - 0.5) * spread : (random() - 0.5) * spread;
@@ -1695,9 +1715,9 @@ function fireBrawler() {
     spawnShot({
       x: hero.x + Math.sin(a) * 0.2, z: hero.z + Math.cos(a) * 0.2,
       dx: Math.sin(a), dz: Math.cos(a),
-      speed: f.speed, damage: f.damage * boost * run.damageMul * (locked ? 1.25 : 1),
+      speed: f.speed, damage: f.damage * boost * run.damageMul,
       range: f.range * run.rangeMul, size: f.size * run.sizeMul, from: 'player', volley,
-      pierce: run.railPierce + (locked && run.focusPierce ? 1 : 0) + (run.muts.has('pierce') ? 1 : 0),
+      pierce: run.railPierce + (run.muts.has('pierce') ? 1 : 0),
       explosive: f.explosive, lob: f.lob,
     });
   }
@@ -1967,7 +1987,7 @@ function killEnemy(e) {
   chargeSuper(0.015);
   if (run.killHeal) healPlayer(run.killHeal);
   if (run.killHealPct > 0) healPlayer(maxHp() * run.killHealPct);
-  if (run.killReset) { deflectCd = 0; focusCd = 0; riposteCd = 0; popCd = 0; }   // KILL CHAIN
+  if (run.killReset) dashCharges = Math.min(DASH_CHARGES, dashCharges + 1);   // KILL CHAIN
   gainAmmo(run.killAmmo);                                     // a takedown refills a pip on the spot
   if (run.deathBlast) {                                       // AFTERSHOCK: the garden flinches
     for (const o of enemies) {
@@ -1985,9 +2005,10 @@ function killEnemy(e) {
     for (const off of [-0.7, 0.7]) spawnEnemy('mite', e.x + off, e.z + off * 0.5);
   }
   if (e.type === 'boss' && !enemies.some(o => o.type === 'boss')) endBossArena();   // the spell breaks with the last Warden
-  if (e.type === 'mimic') dropChest(e.x, e.z, 1);            // it was a chest, after all
-  if (e.type === 'brute' || e.type === 'boss') dropChest(e.x, e.z, e.type === 'boss' ? 2 : 1);
-  else if (e.elite && random() < 0.55) dropChest(e.x, e.z, 1);
+  if (e.type === 'mimic' && random() < 0.5) dropChest(e.x, e.z, 1);   // it was a chest, after all
+  if (e.type === 'brute') { if (random() < 0.5) dropChest(e.x, e.z, 1); }
+  else if (e.type === 'boss') dropChest(e.x, e.z, 1);
+  else if (e.elite && random() < 0.28) dropChest(e.x, e.z, 1);
 }
 
 function healPlayer(amount) {
@@ -2001,23 +2022,6 @@ function hurtPlayer(amount) {
   if (hero.hp <= 0) return;
   if (dashT > 0) {                                           // a dash slips through attacks entirely
     burst(hero.x, hero.z, 3, 'ghost');
-    return;
-  }
-  if (riposteT > 0) {                                       // RIPOSTE: the hit never lands, claws answer
-    riposteT = 0;
-    for (const e of [...enemies]) {
-      const d = Math.hypot(e.x - hero.x, e.z - hero.z);
-      if (d > 2.8) continue;
-      hurtEnemy(e, 420 * run.damageMul * run.riposteCounter);
-      const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
-      e.x += ux * 1.2;
-      e.z += uz * 1.2;
-    }
-    healPlayer(maxHp() * 0.04);
-    ringFx(hero.x, hero.z, brawler.color, 0.35, 3);
-    burst(hero.x, hero.z, 14, 'spark');
-    sound(520, 0.12, 'triangle', 900, 0.08);
-    shake = Math.max(shake, 0.25);
     return;
   }
   if (shieldT > 0) amount *= 0.45;                          // Bloom shrugs off the worst of it
@@ -2047,7 +2051,7 @@ function hurtPlayer(amount) {
 function castSuper() {
   superCharge = 0;
   superReadyPrev = false;
-  if (run.superReset) { deflectCd = 0; focusCd = 0; riposteCd = 0; popCd = 0; }   // SUPER CONDUCTOR
+  if (run.superReset) dashCharges = DASH_CHARGES;              // SUPER CONDUCTOR
   shake = Math.max(shake, 0.9);
   fovPunch = 9;                                             // the camera leans in for the payoff
   screenFlash('var(--accent)', 0.32, 300);
@@ -2138,6 +2142,69 @@ function castSuper() {
     burst(hero.x, hero.z, 30, 'heal');
     sound(660, 0.45, 'triangle', 1320, 0.12);
     noise(0.3, 0.2, 700);
+  } else if (brawler.id === 'jolt') {
+    // OVERDRIVE: the storm comes on, and arcs through everything nearby
+    overdrive = 6.5 + run.overdriveBonus;
+    const targets = [...enemies].sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) - Math.hypot(b.x - hero.x, b.z - hero.z)).slice(0, 6);
+    for (const e of targets) {
+      if (Math.hypot(e.x - hero.x, e.z - hero.z) > 7) continue;
+      chainFx(hero.x, hero.z, e.x, e.z);
+      hurtEnemy(e, 900 * run.damageMul);
+    }
+    ringFx(hero.x, hero.z, brawler.color, 0.5, 3.2);
+    ringFx(hero.x, hero.z, PALETTE.foreground, 0.35, 1.8);
+    sound(500, 0.4, 'square', 1000, 0.12);
+  } else if (brawler.id === 'sable') {
+    // CULL: a wide slash; anything already wounded is finished outright
+    ringFx(hero.x, hero.z, brawler.color, 0.5, 5.4);
+    for (const e of [...enemies]) {
+      const d = Math.hypot(e.x - hero.x, e.z - hero.z);
+      if (d > 5.4 || lineHitsWall(hero.x, hero.z, e.x, e.z)) continue;
+      hurtEnemy(e, (e.hp < e.maxHp * 0.35 ? 4000 : 1400) * run.damageMul);
+      const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
+      e.x += ux * 1.4;
+      e.z += uz * 1.4;
+    }
+    burst(hero.x, hero.z, 26, 'kill');
+    sound(300, 0.35, 'sawtooth', 90, 0.12);
+  } else if (brawler.id === 'wren') {
+    // HEDGE MAZE: a ring of thorns around where you aim, and the garden bites what is inside
+    const ap = aimPoint();
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      const x = clamp(ap.x + Math.sin(a) * 2.2, -ARENA_X + 1, ARENA_X - 1);
+      const z = clamp(ap.z + Math.cos(a) * 2.2, -ARENA_Z + 1, ARENA_Z - 1);
+      if (!pointInWalls(x, z, 0.7)) growBramble(x, z);
+    }
+    for (const e of [...enemies]) {
+      if (Math.hypot(e.x - ap.x, e.z - ap.z) < 2.4) {
+        hurtEnemy(e, 1200 * run.damageMul);
+        e.slowT = Math.max(e.slowT, 2);
+      }
+    }
+    ringFx(ap.x, ap.z, brawler.color, 0.6, 2.6);
+    sound(330, 0.4, 'triangle', 660, 0.1);
+  } else if (brawler.id === 'nix') {
+    // SHADOW STEP: blink toward the cursor, cutting everything on the way through
+    const ap = aimPoint();
+    const ux = Math.sin(ap.angle), uz = Math.cos(ap.angle);
+    let reach = Math.min(8, ap.dist + 1);
+    for (let d = 0.6; d <= reach; d += 0.4) {
+      if (pointInWalls(hero.x + ux * d, hero.z + uz * d, hero.radius)) { reach = Math.max(0.6, d - 0.6); break; }
+    }
+    const ox = hero.x, oz = hero.z;
+    hero.x += ux * reach;
+    hero.z += uz * reach;
+    collideCircle(hero);
+    clampArena(hero);
+    for (const e of [...enemies]) {
+      const px = e.x - ox, pz = e.z - oz;
+      const t = px * ux + pz * uz;
+      if (t < -1 || t > reach + 1.5) continue;
+      if (Math.abs(px * uz - pz * ux) < 1.6 + e.radius) hurtEnemy(e, 1600 * run.damageMul);
+    }
+    for (let i = 0; i <= 10; i++) burst(ox + ux * reach * i / 10, oz + uz * reach * i / 10, 3, 'ghost');
+    sound(880, 0.25, 'sine', 220, 0.09);
   } else {
     overdrive = 6.5 + run.overdriveBonus;
     ringFx(hero.x, hero.z, brawler.color, 0.5, 3.2);
@@ -2146,61 +2213,6 @@ function castSuper() {
   }
 }
 
-// GRIZZ's hidden tech: slap the barrel shut (F). Every pellet still in the air comes back out
-// faster and meaner, and your boots get under you for half a second. Nothing on the HUD about it.
-function deflectShots() {
-  deflectCd = 3.5 * run.parryCdMul;
-  parryT = 0.5 + run.parryWindow;
-  let boosted = 0;
-  for (const s of shots) {
-    if (s.from !== 'player') continue;
-    s.speed *= 2.2;
-    s.damage *= 1.7;
-    s.left *= 1.6;
-    s.size *= 1.35;
-    s.mesh.scale.set(s.size, s.size * 0.5, s.size);
-    boosted++;
-  }
-  ringFx(hero.x, hero.z, PALETTE.yellow, 0.3, 3.6, 0.5);
-  ringFx(hero.x, hero.z, PALETTE.foreground, 0.2, 2.2, 0.5);
-  burst(hero.x + Math.sin(aim) * 0.7, hero.z + Math.cos(aim) * 0.7, boosted ? 12 : 5, 'spark');
-  sound(1500, 0.1, 'square', 340, 0.11);
-  noise(0.14, 0.16, 800);
-  shake = Math.max(shake, 0.22);
-}
-
-// PIP's hidden tech: LOCK-IN (F). Hold an angle, steady the rail, and the next shot flies dead straight.
-function lockIn() {
-  focusCd = 7 * run.focusCdMul;
-  focusT = 0.9 + run.focusWindow;
-  ringFx(hero.x, hero.z, brawler.color, 0.25, 1.8);
-  sound(880, 0.08, 'sine', 1320, 0.05);
-}
-
-// THORN's hidden tech: RIPOSTE (F). A breath of a stance that turns the next hit into a claw answer.
-function riposte() {
-  riposteCd = 7 * run.riposteCdMul;
-  riposteT = 0.4;
-  ringFx(hero.x, hero.z, brawler.color, 0.25, 2.4);
-  sound(300, 0.08, 'square', 500, 0.05);
-}
-
-// CINDER's hidden tech: POP (F). Every pod in the air bursts where it is, not where it lands.
-function popPods() {
-  popCd = 7 * run.popCdMul;
-  let popped = 0;
-  for (const s of [...shots]) {
-    if (s.from !== 'player' || !s.explosive) continue;
-    const at = shots.indexOf(s);
-    if (at >= 0) shots.splice(at, 1);
-    scene.remove(s.mesh);
-    explodeAt(s.x, s.z, 1.3 * run.explodeRadius, s.damage * run.popDamage * run.explodeDamage * (brawler.explodeMul ?? 1));
-    burst(s.x, s.z, 6, 'spark');
-    popped++;
-  }
-  if (!popped) ringFx(hero.x, hero.z, brawler.color, 0.2, 1.4);   // a whiff still shows the tech fired
-  sound(200, 0.1, 'square', 90, 0.07);
-}
 
 // ---------------------------------------------------------------------------
 // Spawning and waves
@@ -2999,16 +3011,10 @@ function reset() {
   shotT = 0;
   sinceHit = 99;
   overdrive = 0;
-  parryT = 0;
-  deflectCd = 0;
-  focusT = 0;
-  focusCd = 0;
-  riposteT = 0;
-  riposteCd = 0;
-  popCd = 0;
   gloomT = 0;
   dashT = 0;
   dashCd = 0;
+  dashCharges = DASH_CHARGES;
   doubtT = 0;
   pressure = 0;
   pressureWarned = false;
@@ -3123,27 +3129,30 @@ function update(dt) {
   const len = Math.hypot(mx, mz);
   heroMoving = len > 0;
   if (len > 0) { mx /= len; mz /= len; facing = Math.atan2(mx, mz); }
-  const sprinting = len > 0 && isHeld('sprint') && dashT <= 0 && rootT <= 0;
   const speed = brawler.speed * run.speedMul * (ammo >= 3 ? run.fullSpeed : 1) * (overdrive > 0 ? 1.45 : 1)
-    * (parryT > 0 ? 1.45 : 1) * (rootT > 0 ? 0.3 : 1) * (sprinting ? 1.35 : 1);
+    * (rootT > 0 ? 0.3 : 1);
 
-  // ---- dash: a short burst with a breath of invulnerability
-  if (dashCd > 0) dashCd = Math.max(0, dashCd - dt);
+  // ---- dash: three short bursts, each with a breath of invulnerability
   if (dashT > 0) {
     dashT -= dt;
-    hero.x += dashX * 15.6 * dt;
-    hero.z += dashZ * 15.6 * dt;
+    hero.x += dashX * DASH_SPEED * dt;
+    hero.z += dashZ * DASH_SPEED * dt;
     if (random() < 0.4) burst(hero.x, hero.z, 1, 'ghost');
-  } else if (wasClicked(2) && dashCd <= 0) {
-    dashCd = 1.1;
-    dashT = 0.16;                                            // 2.5 tiles, in the direction you face
+  } else if ((wasClicked(2) || wasPressed('dash')) && dashCharges > 0) {
+    dashCharges--;
+    if (dashCd <= 0) dashCd = DASH_RECHARGE;
+    dashT = DASH_TIME;
     if (len > 0) { dashX = mx; dashZ = mz; }
     else { dashX = Math.sin(facing); dashZ = Math.cos(facing); }
-    ringFx(hero.x, hero.z, brawler.color, 0.25, 2);
-    sound(600, 0.08, 'triangle', 1200, 0.05);
+    ringFx(hero.x, hero.z, brawler.color, 0.2, 1.6);
+    sound(600, 0.06, 'triangle', 1200, 0.04);
   } else {
     hero.x += mx * speed * dt;
     hero.z += mz * speed * dt;
+  }
+  if (dashCharges < DASH_CHARGES) {                          // charges come back one at a time
+    dashCd -= dt * run.dashCdMul;
+    if (dashCd <= 0) { dashCharges++; dashCd = DASH_RECHARGE; }
   }
   collideCircle(hero);
   clampArena(hero);
@@ -3160,17 +3169,6 @@ function update(dt) {
   }
   if (ammo === 0) addAmmo(dt / (AMMO_DRY * run.dryMul));     // the empty pip creeps back, so you are never stuck
   if (wasPressed('super') && superCharge >= 1) castSuper();
-  if (deflectCd > 0) deflectCd = Math.max(0, deflectCd - dt);
-  if (parryT > 0) parryT = Math.max(0, parryT - dt);
-  if (focusCd > 0) focusCd = Math.max(0, focusCd - dt);
-  if (focusT > 0) focusT = Math.max(0, focusT - dt);
-  if (riposteCd > 0) riposteCd = Math.max(0, riposteCd - dt);
-  if (riposteT > 0) riposteT = Math.max(0, riposteT - dt);
-  if (popCd > 0) popCd = Math.max(0, popCd - dt);
-  if (brawler.id === 'grizz' && deflectCd <= 0 && wasPressed('deflect')) deflectShots();
-  if (brawler.id === 'pip' && focusCd <= 0 && wasPressed('deflect')) lockIn();
-  if (brawler.id === 'thorn' && riposteCd <= 0 && wasPressed('deflect')) riposte();
-  if (brawler.id === 'cinder' && popCd <= 0 && wasPressed('deflect')) popPods();
 
   // ---- health regen after a quiet moment
   sinceHit += dt;
@@ -3241,9 +3239,7 @@ function draw(dt) {
     splitGuide.position.z = reach;
     splitGuide.visible = run.muts.has('split');
     const beat = Math.sin(performance.now() / 190);
-    const techT = Math.max(parryT, focusT, riposteT);       // any attack tech lights the aim up
-    aimArrowMat.opacity = (techT > 0 ? 0.75 : 0.46) + beat * 0.08;   // brighter than the old guide: it replaced the OS cursor
-    crosshair.scale.setScalar(techT > 0 ? 1.25 : 1);
+    aimArrowMat.opacity = 0.5 + beat * 0.08;                 // brighter than the old guide: it replaced the OS cursor
   }
 
   rootRing.visible = rootT > 0 && inRound;
@@ -3356,6 +3352,7 @@ function draw(dt) {
       ammoFills[i].style.width = `${(i < ammo ? 1 : i === ammo ? ammoFill : 0) * 100}%`;
     }
     $('deckHint').classList.toggle('need', ammo === 0);
+    for (let i = 0; i < dashPips.length; i++) dashPips[i].classList.toggle('full', i < dashCharges);
     // ---- the boss's bar, and the moment it stops holding back
     const boss = enemies.find(e => e.type === 'boss');
     $('bossBar').classList.toggle('show', !!boss);
