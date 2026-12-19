@@ -136,7 +136,7 @@
   <table>
     <tr><td class="key">WASD / arrows</td><td>Move</td></tr>
     <tr><td class="key">Mouse</td><td>Aim</td></tr>
-    <tr><td class="key">Left click</td><td>Shoot (hold to keep firing) · <span class="key">Space</span> also fires</td></tr>
+    <tr><td class="key">Left click</td><td>Shoot · <span class="key">Space</span> also fires</td></tr>
     <tr><td class="key">Ammo</td><td>Reload by landing shots — every hit fills the next pip, and a takedown refills a whole one</td></tr>
     <tr><td class="key">Tempo</td><td>Takedowns that keep coming chain into a combo — the counter climbs and so does the score</td></tr>
     <tr><td class="key">E</td><td>Super — slow to earn, and worth the wait</td></tr>
@@ -579,7 +579,6 @@ let shieldT = 0;                            // MOSS's Bloom: a few seconds of ar
 let fovPunch = 0, superReadyPrev = false;
 let run = null;
 let cardsOpen = false, cardChoices = [];
-let mouseHeld = false;
 
 let playerGroup, playerRing, playerMarker, playerGunPivot, playerBodyMat, playerTrimMat, playerMarkerMat;
 let aimGuide, aimLine, crosshair, aimArrowMat;
@@ -920,10 +919,7 @@ function build() {
   ammoFills = ammoPips.map(p => p.querySelector('i'));
   buildBrawlerCards();
 
-  // ---- input the frame doesn't cover: held mouse button, and card picks
-  addEventListener('pointerdown', event => { if (event.button === 0) mouseHeld = true; });
-  addEventListener('pointerup', event => { if (event.button === 0) mouseHeld = false; });
-  addEventListener('blur', () => { mouseHeld = false; });
+  // ---- input the frame doesn't cover: card picks and the browser's own menu
   addEventListener('contextmenu', event => event.preventDefault());   // no browser menu mid-fight
   addEventListener('keydown', event => {
     if (!cardsOpen) return;
@@ -2276,7 +2272,7 @@ function update(dt) {
 
   // ---- shoot, reload by landing hits, super
   shotT -= dt;
-  if ((mouseHeld || isHeld('action')) && shotT <= 0 && ammo > 0) {
+  if ((wasClicked(0) || wasPressed('action')) && shotT <= 0 && ammo > 0) {
     fireBrawler();
     shotT = brawler.fire.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1);
   }
