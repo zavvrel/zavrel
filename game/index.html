@@ -34,7 +34,7 @@
   #playerHud { position: fixed; left: 22px; bottom: 76px; width: min(340px, 56vw); display: none; pointer-events: none; padding: 10px 12px 12px; border-radius: 12px; background: color-mix(in srgb, var(--background) 74%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); }
   #playerHud.show { display: block; }
   #brawlerName { font-size: 13px; letter-spacing: 2px; margin-bottom: 6px; }
-  #hpTrack { height: 18px; border-radius: 9px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 16%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); }
+  #hpTrack { position: relative; height: 18px; border-radius: 9px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 16%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); }
   #hpFill { height: 100%; width: 100%; background: var(--green); border-radius: 9px; }
   #superTrack { margin-top: 6px; height: 9px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 16%, transparent); }
   #superFill { height: 100%; width: 0%; background: var(--magenta); }
@@ -83,11 +83,27 @@
   .pick.common { --tint: var(--foreground); --edge: color-mix(in srgb, var(--foreground) 30%, transparent); }
   .pick.rare { --tint: var(--cyan); --edge: var(--cyan); }
   .pick.epic { --tint: var(--magenta); --edge: var(--magenta); }
-  #perks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-  #perks span { font-size: 9px; letter-spacing: 1px; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--foreground) 12%, transparent); }
-  #perks span.rare { color: var(--cyan); }
-  #perks span.epic { color: var(--magenta); }
   #pausePerks { margin-top: 12px; font-size: 13px; max-width: 460px; color: color-mix(in srgb, var(--foreground) 70%, var(--background)); }
+  #pauseMenu { pointer-events: auto; margin-top: 10px; }
+  #pauseMenu p { margin: 10px 0; }
+  .menuBtn { font: inherit; font-size: 15px; letter-spacing: 1px; padding: 8px 18px; margin: 0 5px; border-radius: 9px; border: 2px solid color-mix(in srgb, var(--foreground) 22%, transparent); background: color-mix(in srgb, var(--background) 80%, transparent); color: var(--foreground); cursor: pointer; }
+  .menuBtn:hover { border-color: var(--accent); color: var(--accent); }
+  #bindList { display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 6px 10px; margin: 14px auto 4px; max-width: 420px; }
+  .bind { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: inherit; font-size: 12px; letter-spacing: 1px; padding: 5px 10px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent); background: color-mix(in srgb, var(--background) 70%, transparent); color: var(--foreground); cursor: pointer; }
+  .bind b { color: var(--accent); font-weight: 700; }
+  .bind.editing { border-color: var(--yellow); color: var(--yellow); animation: bindPulse .8s ease-in-out infinite; }
+  @keyframes bindPulse { 50% { opacity: .55; } }
+  #hpNum { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; letter-spacing: 1px; font-weight: 700; color: var(--background); }
+  #pressure { position: fixed; left: 22px; top: 58px; width: 140px; height: 5px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 15%, transparent); pointer-events: none; opacity: 0; transition: opacity .25s; }
+  #pressure.show { opacity: 1; }
+  #pressureFill { height: 100%; width: 0%; background: var(--yellow); }
+  #pressure.danger #pressureFill { background: var(--red); }
+  #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .hpTag { position: absolute; transform: translate(-50%, -50%); font-size: 10px; font-weight: 700; letter-spacing: .5px; color: #fff; text-shadow: 0 1px 2px #000, 0 0 4px #000; white-space: nowrap; }
+  .floater { position: absolute; transform: translate(-50%, -50%); font-size: 14px; font-weight: 700; letter-spacing: .5px; text-shadow: 0 1px 3px #000, 0 0 6px #000; animation: floatUp .72s ease-out forwards; white-space: nowrap; }
+  .floater.crit { font-size: 18px; }
+  .floater.heal { font-size: 12px; }
+  @keyframes floatUp { to { transform: translate(-50%, -170%); opacity: 0; } }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
      three.min.js beside the games, since a page opened from a file can load a
@@ -96,16 +112,17 @@
 </head>
 <body>
 <div id="hud"><div id="scoreBox"><span id="score">0</span><span id="combo"></span></div><span id="wave" class="dim">WAVE 1</span><span class="dim">BEST <span id="best">—</span></span></div>
+<div id="pressure"><div id="pressureFill"></div></div>
 <div id="banner"></div>
 <div id="bossBar"><span id="bossName">THE WARDEN</span><div id="bossTrack"><div id="bossFill"></div></div></div>
 <div id="vignette"></div>
 <div id="gloom"></div>
 <div id="flash"></div>
+<div id="labels"></div>
 <div id="playerHud">
   <div id="brawlerName" class="dim"></div>
-  <div id="hpTrack"><div id="hpFill"></div></div>
+  <div id="hpTrack"><div id="hpFill"></div><span id="hpNum"></span></div>
   <div id="superTrack"><div id="superFill"></div></div>
-  <div id="perks"></div>
 </div>
 <div id="ammoDeck">
   <div id="deckPips"><span class="pip"><i></i></span><span class="pip"><i></i></span><span class="pip"><i></i></span></div>
@@ -117,13 +134,20 @@
   <p>Six brawlers. One garden. Hold the line.</p>
   <div id="brawlers"></div>
   <p><span class="key">A</span> <span class="key">D</span> pick a brawler · <span class="key">Space</span> to brawl</p>
-  <p class="dim"><span class="key">WASD</span> move · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · land shots to reload · <span class="key">E</span> super · <span class="key">?</span> controls</p>
+  <p class="dim"><span class="key">WASD</span> move · <span class="key">Shift</span> sprint · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · <span class="key">Right click</span> dash · <span class="key">E</span> super · <span class="key">?</span> controls</p>
 </div></div>
 
 <div id="paused" class="screen"><div>
   <h1>PAUSED</h1>
   <p>Press <span class="key">Esc</span> to resume</p>
-  <p class="leave">Press <span class="key">Q</span> to go back</p>
+  <div id="pauseMenu">
+    <p>
+      <button class="menuBtn" data-act="resume">RESUME</button>
+      <button class="menuBtn" data-act="home">QUIT TO TITLE</button>
+    </p>
+    <div id="bindList"></div>
+    <p class="dim" style="font-size:11px">Click a bind, then press a key · <span class="key">Esc</span> cancels · saved on this machine</p>
+  </div>
   <div id="pausePerks"></div>
 </div></div>
 
@@ -140,6 +164,8 @@
     <tr><td class="key">WASD / arrows</td><td>Move</td></tr>
     <tr><td class="key">Mouse</td><td>Aim</td></tr>
     <tr><td class="key">Left click</td><td>Shoot · <span class="key">Space</span> also fires</td></tr>
+    <tr><td class="key">Right click</td><td>Dash 2.5 tiles · you slip through attacks while dashing</td></tr>
+    <tr><td class="key">Shift</td><td>Sprint</td></tr>
     <tr><td class="key">Ammo</td><td>Reload by landing shots — every hit fills the next pip, and a takedown refills a whole one</td></tr>
     <tr><td class="key">Tempo</td><td>Takedowns that keep coming chain into a combo — the counter climbs and so does the score</td></tr>
     <tr><td class="key">E</td><td>Super — slow to earn, and worth the wait</td></tr>
@@ -147,7 +173,7 @@
     <tr><td class="key">A D / ← →</td><td>Pick a brawler on the title</td></tr>
     <tr><td class="key">Space</td><td>Start, play again</td></tr>
     <tr><td class="key">Esc / P</td><td>Pause, resume</td></tr>
-    <tr><td class="key">Q</td><td>Back, from a pause</td></tr>
+    <tr><td class="key">Q</td><td>Quit a round back to the title, from a pause</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
@@ -290,8 +316,27 @@ addEventListener('resize', () => {
 const ACTIONS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
   action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
-  super: ['KeyE'], deflect: ['KeyF'],
+  super: ['KeyE'], deflect: ['KeyF'], sprint: ['ShiftLeft', 'ShiftRight'],
 };
+// A few binds are the player's to change, from the Esc menu. They are kept in localStorage.
+const KEYBINDABLE = ['action', 'super', 'deflect', 'sprint', 'pause'];
+const BIND_LABELS = { action: 'SHOOT', super: 'SUPER', deflect: 'TECH', sprint: 'SPRINT', pause: 'PAUSE' };
+let binds = saved.get('binds', {});
+let editingBind = null;
+function applyBinds() {
+  for (const a of KEYBINDABLE) if (Array.isArray(binds[a]) && binds[a].length) ACTIONS[a] = binds[a];
+}
+applyBinds();
+function keyName(code) {
+  if (!code) return '—';
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Arrow')) return code.slice(5);
+  if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift';
+  if (code === 'ControlLeft' || code === 'ControlRight') return 'Ctrl';
+  if (code === 'AltLeft' || code === 'AltRight') return 'Alt';
+  return code;
+}
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;
 const isHeld = action => ACTIONS[action].some(code => _held.has(code));
@@ -439,11 +484,21 @@ const ENEMY_TYPES = {
   turret:   { hp: 900,  speed: 0,   radius: 0.50, touch: 0,   color: PALETTE.muted },
   hexer:    { hp: 480,  speed: 2.4, radius: 0.38, touch: 100, color: PALETTE.magenta },
   mason:    { hp: 1100, speed: 1.6, radius: 0.50, touch: 260, color: PALETTE.muted },
+  mimic:    { hp: 900,  speed: 3.4, radius: 0.42, touch: 300, color: PALETTE.yellow },
+  illusionist: { hp: 700, speed: 2.6, radius: 0.42, touch: 140, color: PALETTE.magenta },
+  trapper:  { hp: 900,  speed: 2.2, radius: 0.46, touch: 180, color: PALETTE.orange },
+  pyro:     { hp: 700,  speed: 2.3, radius: 0.42, touch: 140, color: PALETTE.orange,
+              ranged: { damage: 220, speed: 7, range: 10, cooldown: 2.6, size: 0.2 } },
+  spy:      { hp: 620,  speed: 3.2, radius: 0.38, touch: 260, color: PALETTE.muted },
+  cannoneer: { hp: 1200, speed: 0.9, radius: 0.55, touch: 160, color: PALETTE.orange,
+              ranged: { damage: 300, speed: 6, range: 15, cooldown: 3.2, size: 0.3 } },
+  summoner: { hp: 1000, speed: 1.8, radius: 0.50, touch: 120, color: PALETTE.magenta },
+  phantom:  { hp: 1,    speed: 2.4, radius: 0.36, touch: 0,   color: PALETTE.muted },
   brute:    { hp: 3600, speed: 1.9, radius: 0.85, touch: 460, color: PALETTE.orange },
   boss:     { hp: 7500, speed: 1.5, radius: 1.2,  touch: 600, color: PALETTE.red },
 };
 // the wave each bot type joins the garden
-const WAVE_UNLOCKS = { spitter: 2, sprinter: 3, bomber: 4, shielder: 6, hexer: 7, stinger: 7, splitter: 8, pollener: 9, mason: 10, ram: 11, wisp: 12, vinelash: 13, turret: 14 };
+const WAVE_UNLOCKS = { spitter: 2, sprinter: 3, bomber: 4, mimic: 5, shielder: 6, hexer: 7, stinger: 7, pyro: 8, splitter: 8, pollener: 9, trapper: 9, mason: 10, ram: 11, illusionist: 11, wisp: 12, spy: 12, vinelash: 13, turret: 14, cannoneer: 15, summoner: 16 };
 
 // ---------------------------------------------------------------------------
 // The garden map
@@ -496,16 +551,16 @@ const UPGRADES = [
     apply: () => { run.rangeMul *= 1.12; } },
   { id: 'supercharge', name: 'HOT STREAK', desc: '+30% super charge.', rarity: 'common', max: 3,
     apply: () => { run.superRateMul *= 1.3; } },
-  { id: 'crit', name: 'LUCKY BLOOM', desc: '+10% chance to crit for double damage.', rarity: 'rare', max: 3,
-    apply: () => { run.crit += 0.1; } },
-  { id: 'sap', name: 'SAP TAP', desc: 'Heal 6% of the damage you deal.', rarity: 'rare', max: 2,
-    apply: () => { run.lifesteal += 0.06; } },
-  { id: 'bigseeds', name: 'BIG SEEDS', desc: '+22% projectile size.', rarity: 'rare', max: 2,
-    apply: () => { run.sizeMul *= 1.22; } },
-  { id: 'doubletap', name: 'DOUBLE TAP', desc: '+1 projectile per shot.', rarity: 'rare', max: 2,
+  { id: 'crit', name: 'LUCKY BLOOM', desc: '+7% chance to crit for double damage.', rarity: 'rare', max: 3,
+    apply: () => { run.crit += 0.07; } },
+  { id: 'sap', name: 'SAP TAP', desc: 'Heal 5% of the damage you deal.', rarity: 'rare', max: 2,
+    apply: () => { run.lifesteal += 0.05; } },
+  { id: 'bigseeds', name: 'BIG SEEDS', desc: '+15% projectile size.', rarity: 'rare', max: 2,
+    apply: () => { run.sizeMul *= 1.15; } },
+  { id: 'doubletap', name: 'DOUBLE TAP', desc: '+1 projectile per shot.', rarity: 'rare', max: 1,
     apply: () => { run.pelletsBonus += 1; } },
-  { id: 'adrenaline', name: 'ADRENALINE', desc: 'Heal 300 on every takedown.', rarity: 'rare', max: 2,
-    apply: () => { run.killHeal += 300; } },
+  { id: 'adrenaline', name: 'ADRENALINE', desc: 'Heal 220 on every takedown.', rarity: 'rare', max: 2,
+    apply: () => { run.killHeal += 220; } },
   { id: 'glass', name: 'GLASS CANNON', desc: '+35% damage, but −25% max health.', rarity: 'rare', max: 1,
     apply: () => { run.damageMul *= 1.35; run.maxHpBonus -= brawler.hp * 0.25; hero.hp = Math.min(hero.hp, maxHp()); } },
   { id: 'wildfire', name: 'WILDFIRE', desc: '30% faster firing, but −15% range.', rarity: 'rare', max: 1,
@@ -532,15 +587,14 @@ const UPGRADES = [
   { id: 'chain', name: 'CHAIN SPARK', desc: 'Hits arc to a nearby bot.', rarity: 'epic', max: 1,
     apply: () => { run.muts.add('chain'); } },
   { id: 'homing', name: 'SNAPPING VINE', desc: 'Shots curve toward bots.', rarity: 'epic', max: 1,
-    apply: () => { run.muts.add('homing'); } },
-  { id: 'poison', name: 'VENOM', desc: 'Hits poison for damage over time.', rarity: 'epic', max: 1,
+    apply: () => { run.muts.add('homing'); } },  { id: 'poison', name: 'VENOM', desc: 'Hits poison for damage over time.', rarity: 'epic', max: 1,
     apply: () => { run.muts.add('poison'); } },
   { id: 'boomerang', name: 'COME BACK', desc: 'Shots return to you and can hit again.', rarity: 'epic', max: 1,
     apply: () => { run.muts.add('boomerang'); } },
   { id: 'frost', name: 'FROSTBITE', desc: 'Hits slow bots for a moment.', rarity: 'epic', max: 1,
     apply: () => { run.muts.add('frost'); } },
-  { id: 'vampire', name: 'VAMPIRE BLOOM', desc: 'Heal 10% of the damage you deal.', rarity: 'epic', max: 1,
-    apply: () => { run.lifesteal += 0.1; } },
+  { id: 'vampire', name: 'VAMPIRE BLOOM', desc: 'Heal 7% of the damage you deal.', rarity: 'epic', max: 1,
+    apply: () => { run.lifesteal += 0.07; } },
   { id: 'prism', name: 'PRISM SHOT', desc: 'Split seeds pierce. Needs Split Seed.', rarity: 'epic', max: 1, need: 'split',
     apply: () => { run.prism = true; } },
   { id: 'firework', name: 'FIREWORK', desc: 'Bigger, stronger explosions. Needs Bloom Bomb.', rarity: 'epic', max: 1, need: 'explosive',
@@ -649,6 +703,11 @@ let gloomT = 0;                            // the hexer's dark, while it lasts
 let heroMoving = false;
 let tempWalls = [];                        // bramble blocks the mason grows
 let bossArena = null;                      // the garden's mood while a boss is alive
+let fires = [];                           // flames the pyro and the cannoneer leave behind
+let dashT = 0, dashCd = 0, dashX = 0, dashZ = 1;   // the right-click dash, and its breath of invulnerability
+let doubtT = 0;                           // the illusionist's wobble: a little slower to fire while it lasts
+let pressure = 0, pressureWarned = false;  // the garden closing in: a way to lose that is not dying
+const _proj = new THREE.Vector3();         // reused for putting labels over the world
 const enemyMats = {}, particleMats = {}, particlePool = [];
 
 // ---------------------------------------------------------------------------
@@ -747,6 +806,7 @@ function makeArenaTexture() {
 // ---------------------------------------------------------------------------
 function collideCircle(e) {
   for (const w of WALLS) {
+    if (w.broken) continue;
     const hx = w.w / 2, hz = w.d / 2;
     const cx = clamp(e.x, w.x - hx, w.x + hx);
     const cz = clamp(e.z, w.z - hz, w.z + hz);
@@ -772,7 +832,7 @@ function clampArena(e) {
 }
 
 function pointInWalls(x, z, pad) {
-  return WALLS.some(w => Math.abs(x - w.x) <= w.w / 2 + pad && Math.abs(z - w.z) <= w.d / 2 + pad);
+  return WALLS.some(w => !w.broken && Math.abs(x - w.x) <= w.w / 2 + pad && Math.abs(z - w.z) <= w.d / 2 + pad);
 }
 
 function segAabb(x1, z1, x2, z2, minX, minZ, maxX, maxZ) {
@@ -793,7 +853,7 @@ function segAabb(x1, z1, x2, z2, minX, minZ, maxX, maxZ) {
 }
 
 function lineHitsWall(x1, z1, x2, z2) {
-  return WALLS.some(w => segAabb(x1, z1, x2, z2, w.x - w.w / 2, w.z - w.d / 2, w.x + w.w / 2, w.z + w.d / 2));
+  return WALLS.some(w => !w.broken && segAabb(x1, z1, x2, z2, w.x - w.w / 2, w.z - w.d / 2, w.x + w.w / 2, w.z + w.d / 2));
 }
 
 function bushAt(x, z) {
@@ -842,6 +902,9 @@ function build() {
     const top = new THREE.Mesh(new THREE.BoxGeometry(w.w * 1.02, 0.06, w.d * 1.02), wallTopMat);
     top.position.set(w.x, 1.13, w.z);
     scene.add(top);
+    w.mesh = mesh;                                          // the trapper can break these, and the map remembers
+    w.top = top;
+    w.broken = 0;
   }
 
   // ---- hedges: hiding spots
@@ -963,8 +1026,8 @@ function build() {
       glow: new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.8 }),
     };
   }
-  barTrackMat = new THREE.MeshBasicMaterial({ color: mix(PALETTE.background, PALETTE.foreground, 0.25) });
-  barFillMat = new THREE.MeshBasicMaterial({ color: PALETTE.green });
+  barTrackMat = new THREE.MeshBasicMaterial({ color: mix(PALETTE.background, PALETTE.foreground, 0.25), depthTest: false, depthWrite: false });
+  barFillMat = new THREE.MeshBasicMaterial({ color: PALETTE.green, depthTest: false, depthWrite: false });
   shieldMat = new THREE.MeshBasicMaterial({ color: PALETTE.blue, transparent: true, opacity: 0.75 });
   auraMat = new THREE.MeshBasicMaterial({ color: PALETTE.green, transparent: true, opacity: 0.25 });
   beamMat = new THREE.MeshBasicMaterial({ color: PALETTE.red, transparent: true, opacity: 0.55 });
@@ -1006,6 +1069,28 @@ function build() {
     const pick = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[event.code];
     if (pick !== undefined) chooseCard(pick);
   });
+
+  // ---- the Esc menu: leave the round, or rebind a key
+  renderBinds();
+  $('pauseMenu').addEventListener('click', event => {
+    const act = event.target.closest('[data-act]')?.dataset.act;
+    if (act === 'resume') { _pressed.clear(); _clicks.clear(); show('playing'); }
+    if (act === 'home') quitToTitle();
+    const bind = event.target.closest('.bind')?.dataset.a;
+    if (bind) { editingBind = bind; renderBinds(); }
+  });
+  addEventListener('keydown', event => {                      // capture: a bound key must not also act
+    if (!editingBind) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.code === 'Escape') { editingBind = null; renderBinds(); return; }
+    if (event.repeat) return;
+    binds[editingBind] = [event.code];
+    saved.set('binds', binds);
+    applyBinds();
+    editingBind = null;
+    renderBinds();
+  }, true);
 }
 
 function statRow(label, value, color) {
@@ -1159,6 +1244,65 @@ function makeEnemyMesh(type, elite) {
     barrel.position.set(0, 0.5, def.radius * 0.8);
     group.add(barrel);
     group.userData.barrel = barrel;
+  } else if (type === 'mimic') {
+    const box = new THREE.Mesh(geo.box, chestMat);
+    box.scale.set(0.6, 0.34, 0.46);
+    box.position.y = 0.3;
+    group.add(box);
+    const lid = new THREE.Mesh(geo.box, chestLidMat);
+    lid.scale.set(0.64, 0.16, 0.5);
+    lid.position.y = 0.52;
+    group.add(lid);
+    group.userData.lid = lid;
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(geo.eye, eyeMat);
+      eye.position.set(sx * 0.14, 0.5, 0.26);
+      group.add(eye);
+    }
+  } else if (type === 'illusionist') {
+    const orb = new THREE.Mesh(geo.bullet, mats.glow);
+    orb.scale.setScalar(0.22);
+    orb.position.y = 0.62;
+    group.add(orb);
+    const halo = flat(new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 16), mats.trim));
+    halo.position.y = 0.45;
+    group.add(halo);
+    group.userData.halo = halo;
+  } else if (type === 'trapper') {
+    const snare = flat(new THREE.Mesh(new THREE.RingGeometry(0.7, 0.9, 12), mats.trim));
+    snare.position.y = 0.08;
+    group.add(snare);
+    const spike = new THREE.Mesh(geo.cone, mats.trim);
+    spike.scale.set(0.12, 0.5, 0.12);
+    spike.position.y = 0.7;
+    group.add(spike);
+  } else if (type === 'pyro') {
+    const flame = new THREE.Mesh(geo.cone, mats.glow);
+    flame.scale.set(0.2, 0.5, 0.2);
+    flame.position.y = 0.7;
+    group.add(flame);
+  } else if (type === 'spy') {
+    const hood = new THREE.Mesh(geo.cone, mats.trim);
+    hood.scale.set(0.28, 0.42, 0.28);
+    hood.position.y = 0.55;
+    group.add(hood);
+  } else if (type === 'cannoneer') {
+    const barrel = new THREE.Mesh(geo.box, mats.trim);
+    barrel.scale.set(0.3, 0.24, 1.2);
+    barrel.position.set(0, 0.5, def.radius + 0.4);
+    group.add(barrel);
+    group.userData.barrel = barrel;
+  } else if (type === 'summoner') {
+    const core = new THREE.Mesh(geo.bullet, mats.glow);
+    core.scale.setScalar(0.24);
+    core.position.y = 0.64;
+    group.add(core);
+    for (let i = 0; i < 4; i++) {
+      const rune = new THREE.Mesh(geo.eye, mats.trim);
+      const a = i / 4 * Math.PI * 2;
+      rune.position.set(Math.sin(a) * 0.55, 0.45, Math.cos(a) * 0.55);
+      group.add(rune);
+    }
   } else if (type === 'brute' || type === 'boss') {
     for (const sx of [-1, 1]) {
       const pad = new THREE.Mesh(geo.box, mats.trim);
@@ -1179,11 +1323,14 @@ function makeEnemyMesh(type, elite) {
   const track = flat(new THREE.Mesh(geo.bar, barTrackMat));
   track.scale.x = barWidth;
   track.position.set(0, 1.05, -def.radius - 0.36);
+  track.renderOrder = 8;                                    // health bars read over walls and hedges
   group.add(track);
   const fill = flat(new THREE.Mesh(geo.bar, barFillMat));
   fill.position.set(0, 1.06, -def.radius - 0.36);
+  fill.renderOrder = 9;
   group.add(fill);
   group.userData.fill = fill;
+  group.userData.track = track;
   group.userData.barWidth = barWidth;
 
   if (elite) {
@@ -1285,7 +1432,6 @@ function updatePerks() {
     return { name: u ? u.name : id, n, rarity: u?.rarity ?? 'common' };
   });
   const label = it => `${it.name}${it.n > 1 ? ` ×${it.n}` : ''}`;
-  $('perks').innerHTML = items.map(it => `<span class="${it.rarity}">${label(it)}</span>`).join('');
   $('pausePerks').textContent = items.length ? items.map(label).join(' · ') : '';
 }
 
@@ -1365,6 +1511,7 @@ function spawnShot(o) {
     frost: o.frost ?? muts.has('frost'),
     vine: o.vine ?? false,
     child: o.child ?? false,
+    trail: o.trail ?? false, trailT: 0.12,
     volley: o.volley ?? -1, refunded: false,
     returning: false,
     hitSet: new Set(),
@@ -1465,14 +1612,14 @@ function updateShots(dt) {
     const s = shots[i];
 
     if (s.homing) {
-      const target = nearestEnemyTo(s.x, s.z, 9);
+      const target = nearestEnemyTo(s.x, s.z, 6.5);
       if (target) {
         const want = Math.atan2(target.x - s.x, target.z - s.z);
         const have = Math.atan2(s.dx, s.dz);
         let diff = want - have;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        const turn = clamp(diff, -7 * dt, 7 * dt);
+        const turn = clamp(diff, -3 * dt, 3 * dt);          // a nudge, not a magnet
         s.dx = Math.sin(have + turn);
         s.dz = Math.cos(have + turn);
       }
@@ -1490,6 +1637,10 @@ function updateShots(dt) {
     s.z += s.dz * step;
     s.left -= step;
     s.mesh.position.set(s.x, 0.45, s.z);
+    if (s.trail) {                                           // the cannoneer's balls drag fire
+      s.trailT -= dt;
+      if (s.trailT <= 0) { s.trailT = 0.12; dropFlame(s.x, s.z, 1.5, true); }
+    }
     if (s.lob) {                                             // a lobbed pod arcs, then drops
       const t = clamp(1 - Math.max(0, s.left) / s.maxLeft, 0, 1);
       s.mesh.position.y = 0.45 + Math.sin(t * Math.PI) * 1.15;
@@ -1573,7 +1724,7 @@ function updateShots(dt) {
 // ---------------------------------------------------------------------------
 // Bombs
 // ---------------------------------------------------------------------------
-function throwBomb(x, z, tx, tz, damage, friendly = false) {
+function throwBomb(x, z, tx, tz, damage, friendly = false, fire = false) {
   const mesh = new THREE.Mesh(geo.bullet, bombMat);
   mesh.scale.setScalar(0.2);
   mesh.position.set(x, 0.6, z);
@@ -1582,7 +1733,7 @@ function throwBomb(x, z, tx, tz, damage, friendly = false) {
   ring.position.set(tx, 0.04, tz);
   ring.scale.setScalar(0.4);
   scene.add(ring);
-  bombs.push({ x, z, tx, tz, t: 0.9, radius: 1.7, damage, mesh, ring, friendly });
+  bombs.push({ x, z, tx, tz, t: 0.9, radius: 1.7, damage, mesh, ring, friendly, fire });
 }
 
 function updateBombs(dt) {
@@ -1605,6 +1756,7 @@ function updateBombs(dt) {
       } else if (Math.hypot(hero.x - b.tx, hero.z - b.tz) < b.radius + hero.radius) hurtPlayer(b.damage);
       burst(b.tx, b.tz, 16, b.friendly ? 'kill' : 'hurt');
       ringFx(b.tx, b.tz, b.friendly ? PALETTE.orange : PALETTE.red, 0.3, b.radius);
+      if (b.fire) { dropFlame(b.tx, b.tz, 3.5); dropFlame(b.tx + 0.6, b.tz - 0.4, 2.5, true); dropFlame(b.tx - 0.5, b.tz + 0.5, 2.5, true); }
       noise(0.35, 0.3, 400);
       shake = 0.4;
       if (state !== 'playing') return;
@@ -1622,9 +1774,10 @@ function chargeSuper(n) {
 
 function hurtEnemy(e, amount, crit = false) {
   if (e.hp <= 0) return;
-  if (run.execute && e.hp < e.maxHp * 0.25) amount *= 2;
+  if (run.execute && e.hp < e.maxHp * 0.25) amount *= 1.6;
   const mul = e.bracing ? 0.2 : 1;
   e.hp -= amount * mul;
+  floatText(`${Math.round(amount * mul)}`, crit ? PALETTE.yellow : PALETTE.foreground, e.x, e.z, crit ? 'crit' : 'dmg');
   e.flash = 0.14;
   chargeSuper(brawler.charge);
   burst(e.x, e.z, crit ? 9 : 5, crit ? 'kill' : 'spark');
@@ -1638,6 +1791,12 @@ function killEnemy(e) {
   if (at < 0) return;
   enemies.splice(at, 1);
   scene.remove(e.mesh);
+  e.hpTag?.remove();
+  if (e.type === 'phantom') {                                // a hallucination just dissolves
+    burst(e.x, e.z, 10, 'ghost');
+    ringFx(e.x, e.z, PALETTE.magenta, 0.3, 2);
+    return;
+  }
   burst(e.x, e.z, e.type === 'boss' ? 40 : e.elite ? 20 : e.type === 'brute' ? 26 : 12, 'kill');
   const big = e.elite || e.type === 'brute' || e.type === 'boss';
   ringFx(e.x, e.z, ENEMY_TYPES[e.type].color, big ? 0.45 : 0.3, big ? 4 : 2.4);
@@ -1670,15 +1829,24 @@ function killEnemy(e) {
     for (const off of [-0.7, 0.7]) spawnEnemy('mite', e.x + off, e.z + off * 0.5);
   }
   if (e.type === 'boss' && !enemies.some(o => o.type === 'boss')) endBossArena();   // the spell breaks with the last Warden
-  if (e.elite || e.type === 'brute' || e.type === 'boss') dropChest(e.x, e.z, e.type === 'boss' ? 2 : 1);
+  if (e.type === 'mimic') dropChest(e.x, e.z, 1);            // it was a chest, after all
+  if (e.type === 'brute' || e.type === 'boss') dropChest(e.x, e.z, e.type === 'boss' ? 2 : 1);
+  else if (e.elite && random() < 0.55) dropChest(e.x, e.z, 1);
 }
 
 function healPlayer(amount) {
+  const before = hero.hp;
   hero.hp = Math.min(maxHp(), hero.hp + amount);
+  const got = hero.hp - before;
+  if (got > 1) floatText(`+${Math.round(got)}`, PALETTE.green, hero.x, hero.z, 'heal');
 }
 
 function hurtPlayer(amount) {
   if (hero.hp <= 0) return;
+  if (dashT > 0) {                                           // a dash slips through attacks entirely
+    burst(hero.x, hero.z, 3, 'ghost');
+    return;
+  }
   if (riposteT > 0) {                                       // RIPOSTE: the hit never lands, claws answer
     riposteT = 0;
     for (const e of [...enemies]) {
@@ -1883,12 +2051,12 @@ function popPods() {
 // ---------------------------------------------------------------------------
 function spawnEnemy(type, atX, atZ) {
   const def = ENEMY_TYPES[type];
-  const hpScale = 1 + (wave - 1) * 0.13;
-  const dmgScale = 1 + (wave - 1) * 0.08;
-  const elite = type !== 'boss' && type !== 'mite' && wave >= 3 && random() < Math.min(0.32, 0.06 + wave * 0.008);
+  const hpScale = 1 + (wave - 1) * 0.07;
+  const dmgScale = 1 + (wave - 1) * 0.14;
+  const elite = type !== 'boss' && type !== 'mite' && type !== 'phantom' && wave >= 3 && random() < Math.min(0.32, 0.06 + wave * 0.008);
   // Bots come in sizes: a runt is quick and flimsy, a hulk is slow, fat and hits harder.
   const sizeRoll = random();
-  const size = type === 'boss' || type === 'mite' ? 1 : sizeRoll < 0.2 ? 0.78 : sizeRoll < 0.36 ? 1.32 : 1;
+  const size = type === 'boss' || type === 'mite' || type === 'phantom' ? 1 : sizeRoll < 0.2 ? 0.78 : sizeRoll < 0.36 ? 1.32 : 1;
 
   let x = atX, z = atZ;
   if (x === undefined) {
@@ -1912,24 +2080,31 @@ function spawnEnemy(type, atX, atZ) {
     noise(0.5, 0.35, 260);
   }
 
-  enemies.push({
+  const e = {
     type, elite, size, x, z, radius: def.radius * (elite ? 1.12 : 1) * size, mesh,
     hp, maxHp: hp,
-    speed: def.speed * (1 + (wave - 1) * 0.02) * (elite ? 1.15 : 1) * (size > 1 ? 0.85 : size < 1 ? 1.25 : 1) * 1.08,
+    speed: def.speed * (1 + (wave - 1) * 0.03) * (elite ? 1.15 : 1) * (size > 1 ? 0.85 : size < 1 ? 1.25 : 1) * 1.08,
     damage: (def.touch ?? 0) * dmgScale * (elite ? 1.3 : 1) * (size > 1 ? 1.3 : size < 1 ? 0.8 : 1),
     rangedDamage: (def.ranged?.damage ?? 0) * dmgScale,
     touchT: 0.6, shotT: 1 + random(), flash: 0, slowT: 0, poisonT: 0, poisonDps: 0,
     avoid: 0, avoidT: 0, braceT: 2, bracing: false, dashT: 0, dashCd: 1.5, windT: 0,
-    stunT: 0, chargeT: 0, slamT: 0, slamCd: 3, summonT: 6, burstLeft: 0, burstT: 0,
+    stunT: 0, chargeT: 0, slamT: 0, slamCd: 3, summonT: 3 + random() * 2, burstLeft: 0, burstT: 0,
     auraT: 2, aimY: 0, wallT: 3 + random() * 2, volleyT: 8,
-  });
+    awake: false, stealthT: 1.4, hidden: false, lifeT: 6,
+  };
+  enemies.push(e);
+  if (type !== 'phantom') {
+    e.hpTag = document.createElement('div');
+    e.hpTag.className = 'hpTag';
+    $('labels').appendChild(e.hpTag);
+  }
   burst(x, z, 8, 'ghost');
   sound(140, 0.18, 'sine', 70, 0.07);
 }
 
 function waveComposition(w) {
   const list = [];
-  const grunts = Math.min(11, 2 + Math.floor(w * 0.9));
+  const grunts = Math.min(14, 3 + Math.floor(w * 1.1));
   for (let i = 0; i < grunts; i++) list.push('grunt');
   for (const [type, at] of Object.entries(WAVE_UNLOCKS)) {
     if (w < at) continue;
@@ -1937,7 +2112,7 @@ function waveComposition(w) {
     for (let i = 0; i < count; i++) list.push(type);
   }
   const surge = w % 4 === 0 && w % 5 !== 0;                  // every fourth wave the garden boils over
-  const cap = Math.min(20, 6 + w) + (surge ? 6 : 0);
+  const cap = Math.min(26, 8 + Math.ceil(w * 1.2)) + (surge ? 6 : 0);
   while (list.length > cap) list.splice(Math.floor(random() * list.length), 1);
   if (w % 5 === 0) {
     list.push('boss');
@@ -1949,11 +2124,13 @@ function waveComposition(w) {
 
 function nextWave() {
   wave++;
+  pressure = 0;                                             // each wave gets a fresh breath: the garden closes in only if you dawdle
+  pressureWarned = false;
   clearShown = false;
   $('wave').textContent = `WAVE ${wave}`;
   const boss = wave % 5 === 0;
   banner(boss ? `WAVE ${wave} · BOSS` : wave % 4 === 0 ? `WAVE ${wave} · SURGE` : `WAVE ${wave}`);
-  spawnQueue = waveComposition(wave).map((type, i) => ({ type, delay: 0.1 + i * 0.24 }));
+  spawnQueue = waveComposition(wave).map((type, i) => ({ type, delay: 0.05 + i * 0.1 }));
   if (boss) {
     startBossArena();
     sound(147, 0.5, 'sawtooth', 147, 0.1);
@@ -1980,9 +2157,9 @@ function updateWaves(dt) {
       if (wave > 0) { banner(`WAVE ${wave} CLEAR`); sound(520, 0.18, 'triangle', 780, 0.08); }
     }
     waveBreak -= dt;
-    if (waveBreak <= 0) { nextWave(); waveBreak = 1.7; }
+    if (waveBreak <= 0) { nextWave(); waveBreak = 0.9; }
   } else {
-    waveBreak = 1.7;
+    waveBreak = 0.9;
   }
 }
 
@@ -2089,12 +2266,108 @@ function updateTempWalls(dt) {
 }
 
 // ---------------------------------------------------------------------------
+// The trapper's ruin, and the flames the pyro and cannoneer leave behind
+// ---------------------------------------------------------------------------
+function burnBush(b, seconds) {
+  if (b.burned) return;
+  b.burned = true;
+  b.burnT = seconds;
+  for (const m of b.meshes) m.visible = false;
+  ringFx(b.x, b.z, PALETTE.orange, 0.4, b.r);
+  burst(b.x, b.z, 10, 'spark');
+  noise(0.22, 0.18, 700);
+}
+
+function breakWall(w, seconds) {
+  if (!w.mesh || w.broken) return;
+  w.broken = seconds;
+  w.mesh.visible = false;
+  if (w.top) w.top.visible = false;
+  ringFx(w.x, w.z, PALETTE.muted, 0.35, 2.2);
+  burst(w.x, w.z, 12, 'ghost');
+  noise(0.3, 0.22, 320);
+}
+
+function updateGarden(dt) {
+  for (const b of BUSHES) {
+    if (!b.burnT) continue;
+    b.burnT -= dt;
+    if (b.burnT > 0) continue;
+    b.burnT = 0;
+    if (!bossArena?.burned.includes(b)) { b.burned = false; for (const m of b.meshes) m.visible = true; }
+  }
+  for (const w of WALLS) {
+    if (!w.broken) continue;
+    w.broken -= dt;
+    if (w.broken > 0) continue;
+    w.broken = 0;
+    if (w.mesh) { w.mesh.visible = true; if (w.top) w.top.visible = true; }
+  }
+}
+
+function dropFlame(x, z, life = 2.5, minor = false) {
+  if (fires.length > 36) {
+    const old = fires.shift();
+    scene.remove(old.mesh);
+    old.mesh.geometry.dispose();
+    old.mesh.material.dispose();
+  }
+  const mesh = flat(new THREE.Mesh(new THREE.CircleGeometry(minor ? 0.35 : 0.6, 12), new THREE.MeshBasicMaterial({ color: PALETTE.orange, transparent: true, opacity: 0.55, depthWrite: false })));
+  mesh.position.set(x, 0.045, z);
+  scene.add(mesh);
+  fires.push({ x, z, t: life, max: life, mesh, tick: 0, dmg: minor ? 60 : 110 });
+}
+
+function updateFires(dt) {
+  for (let i = fires.length - 1; i >= 0; i--) {
+    const f = fires[i];
+    f.t -= dt;
+    f.mesh.material.opacity = 0.2 + Math.max(0, f.t / f.max) * 0.45;
+    f.mesh.rotation.z += dt * 1.5;
+    f.tick -= dt;
+    if (f.tick <= 0 && Math.hypot(hero.x - f.x, hero.z - f.z) < 0.65 + hero.radius) {
+      f.tick = 0.45;
+      hurtPlayer(f.dmg);
+      if (state !== 'playing') return;
+    }
+    if (f.t <= 0) {
+      scene.remove(f.mesh);
+      f.mesh.geometry.dispose();
+      f.mesh.material.dispose();
+      fires.splice(i, 1);
+    }
+  }
+}
+
+// Numbers over the garden: damage, healing, and each bot's health, all in the DOM.
+function floatText(text, color, x, z, kind = '') {
+  if (state !== 'playing') return;
+  _proj.set(x, 1.5, z).project(camera);
+  if (_proj.z > 1) return;
+  const labels = $('labels');
+  while (labels.querySelectorAll('.floater').length > 32) labels.querySelector('.floater').remove();
+  const el = document.createElement('div');
+  el.className = `floater ${kind}`;
+  el.textContent = text;
+  el.style.color = color;
+  el.style.left = `${(_proj.x * 0.5 + 0.5) * innerWidth}px`;
+  el.style.top = `${(-_proj.y * 0.5 + 0.5) * innerHeight}px`;
+  labels.appendChild(el);
+  setTimeout(() => el.remove(), 760);
+}
+
+// ---------------------------------------------------------------------------
 // Enemies
 // ---------------------------------------------------------------------------
 function updateEnemies(dt) {
   const heroHidden = bushAt(hero.x, hero.z);
 
-  for (const e of enemies) {
+  for (const e of [...enemies]) {
+    if (!enemies.includes(e)) continue;
+    if (e.type === 'phantom') {                              // hallucinations fade on their own
+      e.lifeT -= dt;
+      if (e.lifeT <= 0) { killEnemy(e); continue; }
+    }
     const def = ENEMY_TYPES[e.type];
     const dx = hero.x - e.x, dz = hero.z - e.z;
     const dist = Math.hypot(dx, dz) || 0.001;
@@ -2263,6 +2536,105 @@ function updateEnemies(dt) {
         moveAmt = dist < 3 ? -0.5 : dist > 6 ? 1 : 0;
         break;
       }
+      case 'mimic': {
+        if (!e.awake) {                                     // it sits there like a chest, until you come close
+          moveAmt = 0;
+          if (dist < 2.8) {
+            e.awake = true;
+            e.speed *= 1.2;
+            e.mesh.userData.lid.rotation.x = -0.9;
+            ringFx(e.x, e.z, PALETTE.yellow, 0.4, 2.4);
+            noise(0.3, 0.25, 500);
+            sound(160, 0.3, 'sawtooth', 60, 0.1);
+            shake = Math.max(shake, 0.2);
+          }
+        }
+        break;
+      }
+      case 'illusionist': {
+        e.summonT -= dt;
+        if (e.summonT <= 0) {
+          e.summonT = 5;
+          for (let i = 0; i < 2; i++) {
+            const a = random() * Math.PI * 2;
+            spawnEnemy('phantom', clamp(hero.x + Math.sin(a) * 4, -ARENA_X + 1, ARENA_X - 1), clamp(hero.z + Math.cos(a) * 4, -ARENA_Z + 1, ARENA_Z - 1));
+          }
+          doubtT = Math.max(doubtT, 2.5);                    // the world wobbles, and it costs you tempo
+          ringFx(hero.x, hero.z, PALETTE.magenta, 0.4, 3);
+          sound(620, 0.3, 'sine', 310, 0.05);
+        }
+        moveAmt = dist < 5 ? -0.4 : dist > 8 ? 0.8 : 0;
+        break;
+      }
+      case 'trapper': {
+        e.wallT -= dt;
+        if (e.wallT <= 0) {                                  // it ruins the garden: hedges burn, walls fall
+          e.wallT = 5;
+          const bush = BUSHES.filter(b => !b.burned).sort((a, b) =>
+            ((a.x - e.x) ** 2 + (a.z - e.z) ** 2) - ((b.x - e.x) ** 2 + (b.z - e.z) ** 2))[0];
+          if (bush && Math.hypot(bush.x - e.x, bush.z - e.z) < 14) burnBush(bush, 10);
+          else {
+            const near = WALLS.filter(w => w.mesh && !w.broken && Math.abs(w.x) < ARENA_X && Math.abs(w.z) < ARENA_Z && Math.hypot(w.x - e.x, w.z - e.z) < 10);
+            if (near.length) breakWall(near[Math.floor(random() * near.length)], 8);
+          }
+          for (const t of [...tempWalls]) if (Math.hypot(t.wall.x - e.x, t.wall.z - e.z) < 6) t.life = 0;
+          ringFx(e.x, e.z, PALETTE.orange, 0.35, 2.6);
+        }
+        moveAmt = dist < 6 ? 0.6 : 1;
+        break;
+      }
+      case 'pyro': {
+        const canSee = !heroHidden && dist < 10 && !lineHitsWall(e.x, e.z, hero.x, hero.z);
+        e.shotT -= dt;
+        if (canSee && e.shotT <= 0) {
+          e.shotT = 2.6;
+          throwBomb(e.x, e.z, hero.x, hero.z, e.rangedDamage, false, true);
+          sound(200, 0.25, 'sawtooth', 90, 0.06);
+        }
+        moveAmt = dist < 5 ? -0.5 : 1;
+        break;
+      }
+      case 'spy': {
+        e.stealthT -= dt;
+        if (e.stealthT <= 0) {
+          e.hidden = !e.hidden;
+          e.stealthT = e.hidden ? 2.2 : 1.4;
+          e.mesh.visible = !e.hidden;
+          if (e.mesh.userData.track) e.mesh.userData.track.visible = !e.hidden;
+          if (e.mesh.userData.fill) e.mesh.userData.fill.visible = !e.hidden;
+          if (!e.hidden) { ringFx(e.x, e.z, PALETTE.muted, 0.25, 1.6); sound(700, 0.1, 'sine', 300, 0.03); }
+        }
+        if (e.hidden) moveAmt = 1.5;                          // it slips in unseen, then strikes
+        break;
+      }
+      case 'cannoneer': {
+        const canSee = !heroHidden && dist < 15 && !lineHitsWall(e.x, e.z, hero.x, hero.z);
+        e.aimY = Math.atan2(ux, uz);
+        e.shotT -= dt;
+        if (canSee && e.shotT <= 0) {                         // slow balls, and every one drags a fire trail
+          e.shotT = 3.2;
+          spawnShot({ x: e.x + ux * (e.radius + 0.4), z: e.z + uz * (e.radius + 0.4), dx: ux, dz: uz, speed: 6, damage: e.rangedDamage, range: 16, size: 0.3, from: 'enemy', trail: true });
+          sound(120, 0.25, 'sawtooth', 50, 0.09);
+          shake = Math.max(shake, 0.12);
+        }
+        moveAmt = dist < 8 ? -0.3 : 0.4;
+        break;
+      }
+      case 'summoner': {
+        e.summonT -= dt;
+        if (e.summonT <= 0) {                                // it calls the garden in, from everywhere at once
+          e.summonT = 4.5;
+          const kinds = ['grunt', 'mite', 'spitter', 'sprinter'];
+          for (let i = 0; i < 2; i++) {
+            const k = kinds[Math.floor(random() * kinds.length)];
+            spawnEnemy(k, (random() * 2 - 1) * (ARENA_X - 1.5), (random() * 2 - 1) * (ARENA_Z - 1.5));
+          }
+          ringFx(e.x, e.z, PALETTE.magenta, 0.5, 3);
+          sound(520, 0.25, 'triangle', 260, 0.05);
+        }
+        moveAmt = dist < 6 ? -1 : dist > 9 ? 0.6 : 0;
+        break;
+      }
       case 'boss': {
         const rage = e.hp / e.maxHp < 0.4;                   // below 40% the Warden stops holding back
         if (rage && !e.raged) {
@@ -2311,6 +2683,20 @@ function updateEnemies(dt) {
       }
       default:
         break;
+    }
+
+    // ---- steer around the garden: when the straight line to you is walled, slide along the wall
+    if (moveAmt > 0 && e.dashT <= 0 && e.windT <= 0 && lineHitsWall(e.x, e.z, hero.x, hero.z)) {
+      const base = Math.atan2(mvx, mvz);
+      for (const off of [0.55, -0.55, 1.1, -1.1, 1.65, -1.65]) {
+        const a = base + off;
+        const px = Math.sin(a), pz = Math.cos(a);
+        if (!pointInWalls(e.x + px * 1.1, e.z + pz * 1.1, e.radius) && !pointInWalls(e.x + px * 0.5, e.z + pz * 0.5, e.radius)) {
+          mvx = px;
+          mvz = pz;
+          break;
+        }
+      }
     }
 
     const ox = e.x, oz = e.z;
@@ -2439,7 +2825,7 @@ function reset() {
   spawnQueue = [];
 
   wave = 0;
-  waveBreak = 0.6;
+  waveBreak = 0.4;
   clearShown = false;
   kills = 0;
   score = 0;
@@ -2461,6 +2847,26 @@ function reset() {
   riposteCd = 0;
   popCd = 0;
   gloomT = 0;
+  dashT = 0;
+  dashCd = 0;
+  doubtT = 0;
+  pressure = 0;
+  pressureWarned = false;
+  $('pressure').classList.remove('show', 'danger');
+  for (const f of fires) { scene.remove(f.mesh); f.mesh.geometry.dispose(); f.mesh.material.dispose(); }
+  fires = [];
+  $('labels').innerHTML = '';
+  for (const b of BUSHES) {
+    if (!b.burnT) continue;
+    b.burnT = 0;
+    b.burned = false;
+    for (const m of b.meshes) m.visible = true;
+  }
+  for (const w of WALLS) {
+    if (!w.broken) continue;
+    w.broken = 0;
+    if (w.mesh) { w.mesh.visible = true; if (w.top) w.top.visible = true; }
+  }
   $('gloom').classList.remove('on');
   renderer.domElement.style.filter = '';
   endBossArena(true);
@@ -2482,7 +2888,6 @@ function reset() {
   cardsOpen = false;
   cardChoices = [];
   $('cards').classList.remove('show');
-  $('perks').innerHTML = '';
   $('pausePerks').textContent = '';
 
   paintPlayer();
@@ -2553,21 +2958,40 @@ function update(dt) {
   const len = Math.hypot(mx, mz);
   heroMoving = len > 0;
   if (len > 0) { mx /= len; mz /= len; facing = Math.atan2(mx, mz); }
+  const sprinting = len > 0 && isHeld('sprint') && dashT <= 0 && rootT <= 0;
   const speed = brawler.speed * run.speedMul * (ammo >= 3 ? run.fullSpeed : 1) * (overdrive > 0 ? 1.45 : 1)
-    * (parryT > 0 ? 1.45 : 1) * (rootT > 0 ? 0.3 : 1);
-  hero.x += mx * speed * dt;
-  hero.z += mz * speed * dt;
+    * (parryT > 0 ? 1.45 : 1) * (rootT > 0 ? 0.3 : 1) * (sprinting ? 1.35 : 1);
+
+  // ---- dash: a short burst with a breath of invulnerability
+  if (dashCd > 0) dashCd = Math.max(0, dashCd - dt);
+  if (dashT > 0) {
+    dashT -= dt;
+    hero.x += dashX * 15.6 * dt;
+    hero.z += dashZ * 15.6 * dt;
+    if (random() < 0.4) burst(hero.x, hero.z, 1, 'ghost');
+  } else if (wasClicked(2) && dashCd <= 0) {
+    dashCd = 1.1;
+    dashT = 0.16;                                            // 2.5 tiles, in the direction you face
+    if (len > 0) { dashX = mx; dashZ = mz; }
+    else { dashX = Math.sin(facing); dashZ = Math.cos(facing); }
+    ringFx(hero.x, hero.z, brawler.color, 0.25, 2);
+    sound(600, 0.08, 'triangle', 1200, 0.05);
+  } else {
+    hero.x += mx * speed * dt;
+    hero.z += mz * speed * dt;
+  }
   collideCircle(hero);
   clampArena(hero);
 
   // ---- aim at the cursor
   aim = aimPoint().angle;
+  if (doubtT > 0) doubtT = Math.max(0, doubtT - dt);
 
   // ---- shoot, reload by landing hits, super
   shotT -= dt;
   if ((wasClicked(0) || wasPressed('action')) && shotT <= 0 && ammo > 0) {
     fireBrawler();
-    shotT = brawler.fire.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1);
+    shotT = brawler.fire.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1) * (doubtT > 0 ? 1.25 : 1);
   }
   if (ammo === 0) addAmmo(dt / (AMMO_DRY * run.dryMul));     // the empty pip creeps back, so you are never stuck
   if (wasPressed('super') && superCharge >= 1) castSuper();
@@ -2592,6 +3016,7 @@ function update(dt) {
   overdrive = Math.max(0, overdrive - dt);
   if (shieldT > 0) shieldT = Math.max(0, shieldT - dt);
   updateTempWalls(dt);
+  updateGarden(dt);
   updateBossArena(dt);
   if (state !== 'playing') return;
   updateGloom(dt);
@@ -2604,6 +3029,21 @@ function update(dt) {
   if (state !== 'playing') return;
   updateChests(dt);
   updateWaves(dt);
+  if (state !== 'playing') return;
+  updateFires(dt);
+  if (state !== 'playing') return;
+
+  // ---- the garden closes in: linger among too many bots and it takes you
+  const active = enemies.length + spawnQueue.length > 0;
+  pressure = clamp(pressure + (active ? dt * (0.0015 + Math.min(24, enemies.length) * 0.0015) : -dt * 0.08), 0, 1);
+  if (!pressureWarned && pressure > 0.65) {
+    pressureWarned = true;
+    banner('THE GARDEN CLOSES IN');
+    sound(180, 0.3, 'sawtooth', 120, 0.08);
+  } else if (pressure < 0.45) pressureWarned = false;
+  if (pressure >= 1) {
+    endRound(false, { title: 'OVERRUN', detail: `The garden closed in · Wave ${wave} · ${kills} takedowns · ${formatScore(score)} pts` });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2612,6 +3052,7 @@ function update(dt) {
 function draw(dt) {
   const vdt = state === 'paused' ? 0 : dt;
   const inRound = state === 'playing' || state === 'paused';
+  $('labels').style.display = inRound ? '' : 'none';
 
   // ---- the brawler
   playerGroup.position.set(hero.x, 0, hero.z);
@@ -2664,7 +3105,25 @@ function draw(dt) {
     const fill = e.mesh.userData.fill, bw = e.mesh.userData.barWidth;
     fill.scale.x = Math.max(0.001, ratio * bw);
     fill.position.x = -(1 - ratio) * bw / 2;
-    if (e.type === 'turret' && e.mesh.userData.barrel) e.mesh.userData.barrel.rotation.y = e.aimY;
+    if ((e.type === 'turret' || e.type === 'cannoneer') && e.mesh.userData.barrel) e.mesh.userData.barrel.rotation.y = e.aimY;
+    if (e.type === 'mimic') {                                 // no bar over a "chest", until it wakes
+      e.mesh.userData.track.visible = e.awake;
+      fill.visible = e.awake;
+    }
+    if (e.hpTag) {                                           // the number over the bar
+      const showTag = !(e.type === 'mimic' && !e.awake) && !(e.type === 'spy' && e.hidden);
+      if (!showTag) e.hpTag.style.display = 'none';
+      else {
+        _proj.set(e.x, 1.32 * (e.size || 1) + (e.type === 'boss' ? 0.5 : 0), e.z).project(camera);
+        if (_proj.z > 1) e.hpTag.style.display = 'none';
+        else {
+          e.hpTag.style.display = 'block';
+          e.hpTag.style.left = `${(_proj.x * 0.5 + 0.5) * innerWidth}px`;
+          e.hpTag.style.top = `${(-_proj.y * 0.5 + 0.5) * innerHeight}px`;
+          e.hpTag.textContent = Math.ceil(Math.max(0, e.hp));
+        }
+      }
+    }
   }
 
   // ---- chests
@@ -2714,6 +3173,10 @@ function draw(dt) {
     const hpRatio = Math.max(0, hero.hp / maxHp());
     $('hpFill').style.width = `${hpRatio * 100}%`;
     $('hpFill').style.background = hpRatio > 0.5 ? 'var(--green)' : hpRatio > 0.25 ? 'var(--yellow)' : 'var(--red)';
+    $('hpNum').textContent = `${Math.ceil(Math.max(0, hero.hp))} / ${Math.ceil(maxHp())}`;
+    $('pressure').classList.add('show');
+    $('pressureFill').style.width = `${pressure * 100}%`;
+    $('pressure').classList.toggle('danger', pressure > 0.6);
     $('superFill').style.width = `${superCharge * 100}%`;
     const ready = superCharge >= 1;
     $('superTrack').classList.toggle('ready', ready);
@@ -2744,6 +3207,7 @@ function draw(dt) {
     $('vignette').style.opacity = '0';
     $('vignette').classList.remove('low');
     $('bossBar').classList.remove('show');
+    $('pressure').classList.remove('show');
   }
 }
 
@@ -2772,6 +3236,22 @@ $('best').textContent = best === null ? '—' : formatScore(best);
 function show(next) {
   state = next;
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function renderBinds() {
+  $('bindList').innerHTML = KEYBINDABLE.map(a => `
+    <button class="bind${editingBind === a ? ' editing' : ''}" data-a="${a}">${BIND_LABELS[a]} <b>${editingBind === a ? 'press a key…' : keyName(ACTIONS[a][0])}</b></button>`).join('');
+}
+
+function quitToTitle() {                                     // leave a round, back to the home screen
+  cardsOpen = false;
+  editingBind = null;
+  $('cards').classList.remove('show');
+  _pressed.clear();
+  _clicks.clear();
+  _stepPressed.clear();
+  _stepClicks.clear();
+  show('title');
 }
 
 function startRound() {
@@ -2815,7 +3295,7 @@ function frame() {
     if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
   } else if (state === 'paused') {
     if (wasPressed('pause')) show('playing');
-    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+    else if (wasPressed('leave')) quitToTitle();              // Q: back to the title, mid-round
   } else if (wasPressed('pause')) {
     show('paused');
   } else {
@@ -2845,6 +3325,7 @@ function frame() {
   fovPunch = Math.max(0, fovPunch - dt * 34);               // the camera leans back out of a super
   const wantFov = 50 - fovPunch;
   if (camera.fov !== wantFov) { camera.fov = wantFov; camera.updateProjectionMatrix(); }
+  camera.rotation.z = doubtT > 0 ? Math.sin(performance.now() / 110) * 0.025 : 0;   // the illusionist's wobble
   renderer.render(scene, camera);
   camera.position.x -= shakeX;
   camera.position.y -= shakeY;
