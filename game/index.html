@@ -88,6 +88,16 @@
   .pick.rare { --tint: var(--cyan); --edge: var(--cyan); }
   .pick.epic { --tint: var(--magenta); --edge: var(--magenta); }
   #pausePerks { margin-top: 12px; font-size: 13px; max-width: 460px; color: color-mix(in srgb, var(--foreground) 70%, var(--background)); }
+  #nameRow { margin: 14px 0 0; font-size: 12px; letter-spacing: 2px; }
+  #nameRow input { pointer-events: auto; font: inherit; font-size: 14px; letter-spacing: 2px; text-align: center; width: 150px; padding: 5px 10px; margin-left: 8px; border-radius: 8px; border: 2px solid color-mix(in srgb, var(--foreground) 20%, transparent); background: color-mix(in srgb, var(--background) 75%, transparent); color: var(--foreground); }
+  #nameRow input:focus { outline: none; border-color: var(--accent); }
+  #board { position: fixed; right: 22px; bottom: 20px; width: 210px; text-align: right; font-size: 11px; letter-spacing: 1px; pointer-events: none; }
+  #boardOver { margin: 12px auto 4px; max-width: 320px; font-size: 12px; }
+  .boardTitle { font-size: 9px; letter-spacing: 3px; color: color-mix(in srgb, var(--foreground) 45%, var(--background)); margin-bottom: 3px; }
+  .boardRow { display: flex; justify-content: space-between; gap: 12px; padding: 1px 4px; border-radius: 4px; }
+  #board .boardRow { justify-content: flex-end; gap: 8px; }
+  .boardRow.me { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .boardRow b { font-weight: 700; }
   #pauseMenu { pointer-events: auto; margin-top: 10px; }
   #pauseMenu p { margin: 10px 0; }
   .menuBtn { font: inherit; font-size: 15px; letter-spacing: 1px; padding: 8px 18px; margin: 0 5px; border-radius: 9px; border: 2px solid color-mix(in srgb, var(--foreground) 22%, transparent); background: color-mix(in srgb, var(--background) 80%, transparent); color: var(--foreground); cursor: pointer; }
@@ -147,6 +157,8 @@
   <div id="brawlers"></div>
   <div id="mapRow" role="group" aria-label="Pick a garden"></div>
   <p id="mapPickLine" class="dim"></p>
+  <p id="nameRow" class="dim">NAME <input id="nameInput" maxlength="12" spellcheck="false" autocomplete="off" value="PLAYER"></p>
+  <div id="board"></div>
   <p><span class="key">A</span> <span class="key">D</span> pick a brawler · <span class="key">W</span> <span class="key">S</span> pick a garden · <span class="key">Space</span> to brawl</p>
   <p class="dim"><span class="key">WASD</span> move · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · <span class="key">Shift</span> dash · <span class="key">E</span> super · <span class="key">?</span> controls</p>
 </div></div>
@@ -169,6 +181,7 @@
   <h1 id="over-title">GAME OVER</h1>
   <p id="over-detail"></p>
   <p id="over-best" class="key"></p>
+  <div id="boardOver"></div>
   <p>Press <span class="key">Space</span> to play again</p>
 </div></div>
 
@@ -356,6 +369,7 @@ let _inStep = false;
 const isHeld = action => ACTIONS[action].some(code => _held.has(code));
 const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
 addEventListener('keydown', event => {
+  if (event.target instanceof HTMLInputElement) return;    // typing a name is not playing the game
   if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
   const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
   if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
@@ -520,7 +534,7 @@ const ENEMY_TYPES = {
   ram:      { hp: 1500, speed: 2.0, radius: 0.60, touch: 380, color: PALETTE.orange },
   wisp:     { hp: 500,  speed: 2.2, radius: 0.36, touch: 200, color: PALETTE.cyan },
   vinelash: { hp: 700,  speed: 1.8, radius: 0.42, touch: 120, color: PALETTE.green },
-  turret:   { hp: 900,  speed: 0,   radius: 0.50, touch: 0,   color: PALETTE.muted },
+  turret:   { hp: 900,  speed: 1.4, radius: 0.50, touch: 0,   color: PALETTE.muted },
   hexer:    { hp: 480,  speed: 2.4, radius: 0.38, touch: 100, color: PALETTE.magenta },
   mason:    { hp: 1100, speed: 1.6, radius: 0.50, touch: 260, color: PALETTE.muted },
   mimic:    { hp: 900,  speed: 3.4, radius: 0.42, touch: 300, color: PALETTE.yellow },
@@ -804,6 +818,8 @@ let shieldT = 0;                            // MOSS's Bloom: a few seconds of ar
 let fovPunch = 0, superReadyPrev = false;
 let run = null;
 let cardsOpen = false, cardChoices = [];
+let boardEntries = Array.isArray(saved.get('board', [])) ? saved.get('board', []) : [];
+const BOARD_URL = '';   // point this at a server endpoint to share the board between players; it stays local otherwise
 
 let playerGroup, playerRing, playerMarker, playerGunPivot, playerBodyMat, playerTrimMat, playerMarkerMat;
 let aimGuide, aimLine, crosshair, aimArrowMat, splitGuide;
@@ -852,6 +868,13 @@ function newRun() {
   };
 }
 const maxHp = () => Math.max(1, brawler.hp + run.maxHpBonus);
+
+// Every third wave the garden takes a step up. Shared by bot stats and super damage,
+// so a super at wave 30 still means something.
+function waveRamp() {
+  const tier = Math.floor((wave - 1) / 3);
+  return tier * 0.12 + tier * tier * 0.045;
+}
 
 // The world point under the cursor, clamped to the weapon's reach.
 function aimPoint() {
@@ -1217,6 +1240,16 @@ function build() {
   ammoFills = ammoPips.map(p => p.querySelector('i'));
   dashPips = [...$('dashRow').querySelectorAll('.dashPip')];
   buildBrawlerCards();
+
+  // ---- your name, and the board of best runs
+  const nameInput = $('nameInput');
+  nameInput.value = saved.get('name', 'PLAYER');
+  nameInput.addEventListener('input', () => saved.set('name', nameInput.value.trim().slice(0, 12) || 'PLAYER'));
+  nameInput.addEventListener('keydown', event => {
+    if (event.code === 'Enter' || event.code === 'Escape') { event.preventDefault(); nameInput.blur(); }
+  });
+  renderBoard();
+  syncBoard();
   buildMapTabs();
   paintMap();
 
@@ -1615,6 +1648,47 @@ function updatePerks() {
   });
   const label = it => `${it.name}${it.n > 1 ? ` ×${it.n}` : ''}`;
   $('pausePerks').textContent = items.length ? items.map(label).join(' · ') : '';
+}
+
+// ---------------------------------------------------------------------------
+// The leaderboard: highest wave reached, kept per browser (or server, if BOARD_URL is set)
+// ---------------------------------------------------------------------------
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function mergeBoards(...lists) {
+  return lists.flat().filter(e => e && typeof e.wave === 'number')
+    .sort((a, b) => b.wave - a.wave || (b.score ?? 0) - (a.score ?? 0)).slice(0, 10);
+}
+
+function boardRows(n, fresh) {
+  if (!boardEntries.length) return '<div class="boardRow"><span class="dim">no runs yet</span></div>';
+  return boardEntries.slice(0, n).map((e, i) =>
+    `<div class="boardRow${e === fresh ? ' me' : ''}"><span>${i + 1}. ${escapeHtml(e.name)}</span><b>${e.wave}</b></div>`).join('');
+}
+
+function renderBoard(fresh = null) {
+  $('board').innerHTML = '<div class="boardTitle">TOP RUNS · WAVE</div>' + boardRows(5, fresh);
+  $('boardOver').innerHTML = '<div class="boardTitle">TOP RUNS · WAVE</div>' + boardRows(10, fresh);
+}
+
+function recordRun() {
+  const entry = { name: saved.get('name', 'PLAYER'), wave, score, t: Date.now() };
+  boardEntries = mergeBoards(boardEntries, [entry]);
+  saved.set('board', boardEntries);
+  renderBoard(entry);
+  if (BOARD_URL) fetch(BOARD_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) }).catch(() => {});
+}
+
+function syncBoard() {
+  if (!BOARD_URL) return;
+  fetch(BOARD_URL).then(r => r.json()).then(remote => {
+    if (!Array.isArray(remote)) return;
+    boardEntries = mergeBoards(boardEntries, remote);
+    saved.set('board', boardEntries);
+    renderBoard();
+  }).catch(() => {});
 }
 
 // ---------------------------------------------------------------------------
@@ -2058,6 +2132,7 @@ function castSuper() {
   superCharge = 0;
   superReadyPrev = false;
   if (run.superReset) dashCharges = DASH_CHARGES;              // SUPER CONDUCTOR
+  const S = 1 + waveRamp();                                   // supers grow with the garden
   shake = Math.max(shake, 0.9);
   fovPunch = 9;                                             // the camera leans in for the payoff
   screenFlash('var(--accent)', 0.32, 300);
@@ -2069,7 +2144,7 @@ function castSuper() {
     for (const e of [...enemies]) {
       const d = Math.hypot(e.x - hero.x, e.z - hero.z);
       if (d < 6.5 && !lineHitsWall(hero.x, hero.z, e.x, e.z)) {
-        hurtEnemy(e, 1500 * run.damageMul);
+        hurtEnemy(e, 1500 * S * run.damageMul);
         const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
         e.x += ux * 3.6;
         e.z += uz * 3.6;
@@ -2089,7 +2164,7 @@ function castSuper() {
       if (t < 0 || t > len) continue;
       const perp = Math.abs(px * Math.cos(aim) - pz * Math.sin(aim));
       if (perp < 1.5 + e.radius && !lineHitsWall(hero.x, hero.z, e.x, e.z)) {
-        hurtEnemy(e, 3200 * run.damageMul);
+        hurtEnemy(e, 3200 * S * run.damageMul);
         const ux = Math.sin(aim), uz = Math.cos(aim);
         e.x += ux * 1.6; e.z += uz * 1.6;
       }
@@ -2101,7 +2176,7 @@ function castSuper() {
     const rain = enemies.length ? [...enemies].sort(() => random() - 0.5).slice(0, 5) : [];
     if (!rain.length) rain.push({ x: hero.x + Math.sin(aim) * 5, z: hero.z + Math.cos(aim) * 5 });
     ringFx(hero.x, hero.z, brawler.color, 0.5, 4);
-    for (const e of rain) throwBomb(hero.x, hero.z, e.x, e.z, 1300 * run.damageMul, true);
+    for (const e of rain) throwBomb(hero.x, hero.z, e.x, e.z, 1300 * S * run.damageMul, true);
     noise(0.45, 0.3, 500);
     sound(180, 0.35, 'sawtooth', 60, 0.12);
   } else if (brawler.id === 'thorn') {
@@ -2120,7 +2195,7 @@ function castSuper() {
       const t = px * ux + pz * uz;
       if (t < -1 || t > reach + 1.5) continue;
       if (Math.abs(px * uz - pz * ux) < 1.7 + e.radius) {
-        hurtEnemy(e, 1700 * run.damageMul);
+        hurtEnemy(e, 1700 * S * run.damageMul);
         if (run.rushHeal > 0) healPlayer(maxHp() * run.rushHeal);
         e.x += ux * 2.2;
         e.z += uz * 2.2;
@@ -2155,7 +2230,7 @@ function castSuper() {
     for (const e of targets) {
       if (Math.hypot(e.x - hero.x, e.z - hero.z) > 7) continue;
       chainFx(hero.x, hero.z, e.x, e.z);
-      hurtEnemy(e, 900 * run.damageMul);
+      hurtEnemy(e, 900 * S * run.damageMul);
     }
     ringFx(hero.x, hero.z, brawler.color, 0.5, 3.2);
     ringFx(hero.x, hero.z, PALETTE.foreground, 0.35, 1.8);
@@ -2166,7 +2241,7 @@ function castSuper() {
     for (const e of [...enemies]) {
       const d = Math.hypot(e.x - hero.x, e.z - hero.z);
       if (d > 5.4 || lineHitsWall(hero.x, hero.z, e.x, e.z)) continue;
-      hurtEnemy(e, (e.hp < e.maxHp * 0.35 ? 4000 : 1400) * run.damageMul);
+      hurtEnemy(e, (e.hp < e.maxHp * 0.35 ? 4000 : 1400) * S * run.damageMul);
       const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
       e.x += ux * 1.4;
       e.z += uz * 1.4;
@@ -2184,7 +2259,7 @@ function castSuper() {
     }
     for (const e of [...enemies]) {
       if (Math.hypot(e.x - ap.x, e.z - ap.z) < 2.4) {
-        hurtEnemy(e, 1200 * run.damageMul);
+        hurtEnemy(e, 1200 * S * run.damageMul);
         e.slowT = Math.max(e.slowT, 2);
       }
     }
@@ -2207,7 +2282,7 @@ function castSuper() {
       const px = e.x - ox, pz = e.z - oz;
       const t = px * ux + pz * uz;
       if (t < -1 || t > reach + 1.5) continue;
-      if (Math.abs(px * uz - pz * ux) < 1.6 + e.radius) hurtEnemy(e, 1600 * run.damageMul);
+      if (Math.abs(px * uz - pz * ux) < 1.6 + e.radius) hurtEnemy(e, 1600 * S * run.damageMul);
     }
     for (let i = 0; i <= 10; i++) burst(ox + ux * reach * i / 10, oz + uz * reach * i / 10, 3, 'ghost');
     sound(880, 0.25, 'sine', 220, 0.09);
@@ -2226,11 +2301,10 @@ function castSuper() {
 function spawnEnemy(type, atX, atZ) {
   const def = ENEMY_TYPES[type];
   // Every third wave the garden takes a step up: slow at first, then it compounds hard.
-  const tier = Math.floor((wave - 1) / 3);
-  const ramp = tier * 0.12 + tier * tier * 0.045;
+  const ramp = waveRamp();
   const hpScale = 1 + ramp;
   const dmgScale = 1 + ramp * 0.8;
-  const speedScale = 1 + Math.min(0.55, tier * 0.035);
+  const speedScale = 1 + Math.min(0.55, Math.floor((wave - 1) / 3) * 0.035);
   const elite = type !== 'boss' && type !== 'mite' && type !== 'phantom' && wave >= 3 && random() < Math.min(0.32, 0.06 + wave * 0.008);
   // Bots come in sizes: a runt is quick and flimsy, a hulk is slow, fat and hits harder.
   const sizeRoll = random();
@@ -2672,8 +2746,8 @@ function updateEnemies(dt) {
         break;
       }
       case 'turret': {
-        moveAmt = 0;
         const canSee = !heroHidden && dist < 10 && !lineHitsWall(e.x, e.z, hero.x, hero.z);
+        moveAmt = dist < 6 ? -0.6 : dist > 9 ? 0.9 : 0.35;   // it drifts for a firing angle, never parked
         e.aimY = Math.atan2(ux, uz);
         if (e.burstLeft > 0) {
           e.burstT -= dt;
@@ -2876,6 +2950,14 @@ function updateEnemies(dt) {
       }
       default:
         break;
+    }
+
+    // Nothing in the garden just stands there: hold-distance bots circle-strafe instead.
+    if (moveAmt === 0 && e.stunT <= 0 && e.dashT <= 0 && e.windT <= 0 && e.chargeT <= 0 && e.slamT <= 0 && !(e.type === 'mimic' && !e.awake)) {
+      const side = Math.sin(performance.now() / 1400 + e.x * 3) >= 0 ? 1 : -1;
+      mvx = -uz * side;
+      mvz = ux * side;
+      moveAmt = 0.4;
     }
 
     // ---- steer around the garden: when the straight line to you is walled, slide along the wall
@@ -3462,6 +3544,7 @@ function endRound(won, { title, detail } = {}) {
   $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
   $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
   $('over-best').textContent = isBest ? 'New best!' : '';
+  recordRun();
   show(won ? 'won' : 'over');
 }
 
