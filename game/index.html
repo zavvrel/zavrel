@@ -177,7 +177,7 @@
   <table>
     <tr><td class="key">WASD / arrows</td><td>Move</td></tr>
     <tr><td class="key">Mouse</td><td>Aim</td></tr>
-    <tr><td class="key">Left click</td><td>Shoot · <span class="key">Space</span> also fires</td></tr>
+    <tr><td class="key">Left click</td><td>Shoot · hold to keep firing · <span class="key">Space</span> also fires</td></tr>
     <tr><td class="key">Shift / right click</td><td>Dash · three charges · you slip through attacks while dashing</td></tr>
     <tr><td class="key">Ammo</td><td>Reload by landing shots — every hit fills the next pip, and a takedown refills a whole one</td></tr>
     <tr><td class="key">Tempo</td><td>Takedowns that keep coming chain into a combo — the counter climbs and so does the score</td></tr>
@@ -367,10 +367,14 @@ addEventListener('blur', () => _held.clear());
 
 // The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
 // like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
-const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _heldButtons = new Set(), _raycaster = new THREE.Raycaster();
 const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+const isMouseHeld = (button = 0) => _heldButtons.has(button);
 renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
-renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _heldButtons.add(event.button); _unlockSound(); });
+addEventListener('pointerup', event => _heldButtons.delete(event.button));
+addEventListener('pointercancel', () => _heldButtons.clear());
+addEventListener('blur', () => _heldButtons.clear());
 renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
 document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
 function pick(objects) {
@@ -653,8 +657,8 @@ const UPGRADES = [
     apply: () => { run.damageMul *= 1.15; } },
   { id: 'firerate', name: 'QUICK HANDS', desc: '12% faster firing.', rarity: 'common', weight: 0.55, max: 4,
     apply: () => { run.fireRateMul *= 0.88; } },
-  { id: 'pressurepoint', name: 'PRESSURE POINT', desc: 'Shots fired at full ammo deal 25% more damage.', rarity: 'common', max: 2,
-    apply: () => { run.fullDamage += 0.25; } },
+  { id: 'pressurepoint', name: 'PRESSURE POINT', desc: 'More damage with more ammo, up to +12%.', rarity: 'common', max: 1,
+    apply: () => { run.fullDamage += 0.12; } },
   { id: 'secondwind', name: 'SECOND WIND', desc: 'The empty pip comes back 35% faster.', rarity: 'common', max: 2,
     apply: () => { run.dryMul *= 0.65; } },
   { id: 'magnet', name: 'GOLDEN TOUCH', desc: 'Chests fly to you from twice as far.', rarity: 'common', max: 2,
@@ -681,7 +685,7 @@ const UPGRADES = [
     apply: () => { run.maxHpBonus += 1200; hero.hp += 1200; run.speedMul *= 0.9; } },
   { id: 'greed', name: 'GREEDY GROWTH', desc: '+1 projectile per shot, but +25% spread.', rarity: 'rare', max: 1,
     apply: () => { run.pelletsBonus += 1; run.spreadMul *= 1.25; } },
-  { id: 'fulltank', name: 'FULL TANK', desc: '+10% move speed while your ammo is full.', rarity: 'rare', max: 2,
+  { id: 'fulltank', name: 'FULL TANK', desc: 'Move faster with more ammo, up to +10%.', rarity: 'rare', max: 2,
     apply: () => { run.fullSpeed *= 1.1; } },
   { id: 'overflow', name: 'OVERFLOW', desc: 'Hits while your ammo is full charge your super.', rarity: 'rare', max: 1,
     apply: () => { run.overflow = true; } },
@@ -1704,13 +1708,13 @@ function spawnShot(o) {
 
 function fireBrawler() {
   const f = brawler.fire;
-  const wasFull = ammo >= 3;                                   // read before the shot is spent
+  const frac = ammoFrac();                                     // read before the shot is spent
   ammo--;
   volley++;                                                   // one refund at most per shot fired
   const pellets = f.pellets + run.pelletsBonus;
   const spread = f.spread * run.spreadMul;
   const boost = overdrive > 0 ? 1.6 : 1;
-  const full = wasFull ? 1 + run.fullDamage : 1;               // PRESSURE POINT
+  const full = 1 + run.fullDamage * frac;                      // PRESSURE POINT: the fuller the mag, the harder it hits
   for (let i = 0; i < pellets; i++) {
     const offset = pellets > 1 ? (i / (pellets - 1) - 0.5) * spread : (random() - 0.5) * spread;
     const a = aim + offset;
@@ -1845,7 +1849,7 @@ function updateShots(dt) {
       }
     }
 
-    if (!dead && pointInWalls(s.x, s.z, s.size * 0.6)) {
+    if (!dead && !s.returning && pointInWalls(s.x, s.z, s.size * 0.6)) {
       if (s.ricochet > 0) {
         s.ricochet--;
         let flipX = false, flipZ = false, bestPen = Infinity;
@@ -3100,6 +3104,9 @@ function reset() {
 const AMMO_DRY = 2;             // seconds for one pip to creep back once you are completely dry
 const AMMO_EMPTY_TIME = 9;      // seconds of perfectly accurate fire before the magazine runs dry
 
+// How full the magazine is, 0..1: the "more ammo" bonuses scale with this instead of being all-or-nothing.
+const ammoFrac = () => clamp((ammo + ammoFill) / 3, 0, 1);
+
 // What a single landed shot gives back. Tuned so each brawler empties after about AMMO_EMPTY_TIME
 // seconds of shots that all connect, then softened by Deep Pockets so you burn ammo more slowly.
 function refundPerShot() {
@@ -3150,7 +3157,7 @@ function update(dt) {
   const len = Math.hypot(mx, mz);
   heroMoving = len > 0;
   if (len > 0) { mx /= len; mz /= len; facing = Math.atan2(mx, mz); }
-  const speed = brawler.speed * run.speedMul * (ammo >= 3 ? run.fullSpeed : 1) * (overdrive > 0 ? 1.45 : 1)
+  const speed = brawler.speed * run.speedMul * (1 + (run.fullSpeed - 1) * ammoFrac()) * (overdrive > 0 ? 1.45 : 1)
     * (rootT > 0 ? 0.3 : 1);
 
   // ---- dash: three short bursts, each with a breath of invulnerability
@@ -3184,7 +3191,7 @@ function update(dt) {
 
   // ---- shoot, reload by landing hits, super
   shotT -= dt;
-  if ((wasClicked(0) || wasPressed('action')) && shotT <= 0 && ammo > 0) {
+  if ((wasClicked(0) || wasPressed('action') || isMouseHeld(0) || isHeld('action')) && shotT <= 0 && ammo > 0) {
     fireBrawler();
     shotT = brawler.fire.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1) * (doubtT > 0 ? 1.25 : 1);
   }
