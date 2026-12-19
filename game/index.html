@@ -1,0 +1,2564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thornbrawl</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="description" content="A top-down arena brawler: pick a brawler and outlast the garden waves">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 16px 20px auto 20px; display: flex; justify-content: space-between; align-items: baseline; font-size: 20px; pointer-events: none; }
+  #scoreBox { display: flex; align-items: baseline; gap: 10px; }
+  #combo { font-size: 15px; letter-spacing: 2px; color: var(--yellow); opacity: 0; transition: opacity .18s; text-shadow: 0 2px 14px var(--background); }
+  #combo.on { opacity: 1; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
+  .screen.show { display: grid; }
+  .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
+  .screen button, .screen [data-click] { pointer-events: auto; }
+  .screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
+  .screen p { margin: 8px 0; font-size: 18px; }
+  .key { color: var(--accent); }
+  .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
+  #banner { position: fixed; left: 0; right: 0; top: 22%; text-align: center; font-size: 56px; letter-spacing: 10px; color: var(--accent); opacity: 0; transition: opacity .2s; pointer-events: none; text-shadow: 0 4px 30px var(--background); }
+  #banner.show { opacity: 1; }
+  #bossBar { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); width: min(430px, 62vw); display: none; pointer-events: none; text-align: center; }
+  #bossBar.show { display: block; }
+  #bossName { font-size: 11px; letter-spacing: 5px; color: var(--red); text-shadow: 0 2px 12px var(--background); }
+  #bossTrack { height: 10px; margin-top: 5px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 16%, transparent); border: 1px solid color-mix(in srgb, var(--red) 50%, transparent); }
+  #bossFill { height: 100%; width: 100%; background: var(--red); transition: width .15s linear; }
+  #bossBar.rage #bossName { color: var(--yellow); }
+  #bossBar.rage #bossFill { background: var(--yellow); box-shadow: 0 0 12px var(--red); }
+  #playerHud { position: fixed; left: 22px; bottom: 76px; width: min(340px, 56vw); display: none; pointer-events: none; padding: 10px 12px 12px; border-radius: 12px; background: color-mix(in srgb, var(--background) 74%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); }
+  #playerHud.show { display: block; }
+  #brawlerName { font-size: 13px; letter-spacing: 2px; margin-bottom: 6px; }
+  #hpTrack { height: 18px; border-radius: 9px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 16%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); }
+  #hpFill { height: 100%; width: 100%; background: var(--green); border-radius: 9px; }
+  #superTrack { margin-top: 6px; height: 9px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 16%, transparent); }
+  #superFill { height: 100%; width: 0%; background: var(--magenta); }
+  #superTrack.ready #superFill { background: var(--accent); box-shadow: 0 0 14px var(--accent); animation: superPulse .9s ease-in-out infinite; }
+  @keyframes superPulse { 50% { opacity: .5; } }
+  .pip { position: relative; width: 30px; height: 11px; border-radius: 6px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 18%, transparent); }
+  .pip i { position: absolute; left: 0; top: 0; bottom: 0; display: block; width: 0%; background: color-mix(in srgb, var(--yellow) 55%, transparent); }
+  .pip.full { box-shadow: 0 0 9px color-mix(in srgb, var(--yellow) 40%, transparent); }
+  .pip.full i { background: var(--yellow); }
+  .pip.gain { animation: pipGain .3s ease-out; }
+  @keyframes pipGain { 40% { transform: scale(1.5); } }
+  #ammoDeck { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 6px; padding: 9px 16px 10px; border-radius: 10px; background: color-mix(in srgb, var(--background) 74%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); pointer-events: none; }
+  #ammoDeck.show { display: flex; }
+  #deckPips { display: flex; gap: 6px; }
+  #deckHint { font-size: 10px; letter-spacing: 1px; color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #deckHint.need { color: var(--yellow); }
+  /* in a round the OS cursor is gone: the ground crosshair is the only pointer */
+  body.ingame, body.ingame * { cursor: none !important; }
+  #flash { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0; mix-blend-mode: screen; }
+  #vignette { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 38%, color-mix(in srgb, var(--red) 85%, transparent) 100%); }
+  #vignette.low { animation: lowPulse .8s ease-in-out infinite; }
+  @keyframes lowPulse { 50% { filter: brightness(1.7); } }
+  #brawlers { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; max-width: 1180px; margin: 20px auto 10px; pointer-events: auto; }
+  .card { width: 150px; padding: 12px 12px 10px; border-radius: 14px; border: 2px solid color-mix(in srgb, var(--foreground) 14%, transparent); background: color-mix(in srgb, var(--background) 72%, transparent); cursor: pointer; transition: transform .12s ease, border-color .12s ease; }
+  .card:hover { transform: translateY(-2px); }
+  .card.sel { border-color: var(--accent); transform: translateY(-5px); }
+  .card .disc { width: 46px; height: 46px; border-radius: 50%; margin: 0 auto 8px; display: grid; place-items: center; font-size: 22px; font-weight: 700; color: var(--background); background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent); }
+  .card h2 { margin: 0; font-size: 16px; letter-spacing: 2px; }
+  .card .role { margin: 2px 0 6px; font-size: 10px; letter-spacing: 2px; }
+  .card .blurb { margin: 0 0 8px; font-size: 11px; line-height: 1.35; min-height: 30px; }
+  .stat { display: flex; align-items: center; gap: 6px; font-size: 9px; letter-spacing: 1px; margin-top: 4px; color: color-mix(in srgb, var(--foreground) 60%, var(--background)); }
+  .stat span { width: 26px; }
+  .stat i { flex: 1; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--foreground) 14%, transparent); overflow: hidden; font-style: normal; }
+  .stat i b { display: block; height: 100%; border-radius: 3px; }
+  #cards { z-index: 5; }
+  #cardRow { display: flex; gap: 14px; justify-content: center; margin-top: 16px; }
+  .pick { width: 190px; min-height: 168px; padding: 16px 14px 12px; border-radius: 14px; border: 2px solid var(--edge, var(--accent)); background: color-mix(in srgb, var(--background) 80%, transparent); color: var(--foreground); font-family: inherit; text-align: left; cursor: pointer; position: relative; transition: transform .12s ease; }
+  .pick:hover { transform: translateY(-4px); }
+  .pick h2 { margin: 10px 0 8px; font-size: 15px; letter-spacing: 1px; color: var(--tint, var(--accent)); }
+  .pick p { font-size: 12px; line-height: 1.45; margin: 0; color: color-mix(in srgb, var(--foreground) 75%, var(--background)); }
+  .pick .num { position: absolute; top: 10px; right: 12px; font-size: 12px; color: color-mix(in srgb, var(--foreground) 50%, var(--background)); }
+  .pick .rar { display: inline-block; margin-top: 10px; font-size: 9px; letter-spacing: 2px; color: var(--tint, var(--accent)); }
+  .pick.common { --tint: var(--foreground); --edge: color-mix(in srgb, var(--foreground) 30%, transparent); }
+  .pick.rare { --tint: var(--cyan); --edge: var(--cyan); }
+  .pick.epic { --tint: var(--magenta); --edge: var(--magenta); }
+  #perks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  #perks span { font-size: 9px; letter-spacing: 1px; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--foreground) 12%, transparent); }
+  #perks span.rare { color: var(--cyan); }
+  #perks span.epic { color: var(--magenta); }
+  #pausePerks { margin-top: 12px; font-size: 13px; max-width: 460px; color: color-mix(in srgb, var(--foreground) 70%, var(--background)); }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="three.min.js"></script>
+</head>
+<body>
+<div id="hud"><div id="scoreBox"><span id="score">0</span><span id="combo"></span></div><span id="wave" class="dim">WAVE 1</span><span class="dim">BEST <span id="best">—</span></span></div>
+<div id="banner"></div>
+<div id="bossBar"><span id="bossName">THE WARDEN</span><div id="bossTrack"><div id="bossFill"></div></div></div>
+<div id="vignette"></div>
+<div id="flash"></div>
+<div id="playerHud">
+  <div id="brawlerName" class="dim"></div>
+  <div id="hpTrack"><div id="hpFill"></div></div>
+  <div id="superTrack"><div id="superFill"></div></div>
+  <div id="perks"></div>
+</div>
+<div id="ammoDeck">
+  <div id="deckPips"><span class="pip"><i></i></span><span class="pip"><i></i></span><span class="pip"><i></i></span></div>
+  <div id="deckHint">land shots to reload · a takedown refills a pip</div>
+</div>
+
+<div id="title" class="screen show"><div>
+  <h1>THORNBRAWL</h1>
+  <p>Six brawlers. One garden. Hold the line.</p>
+  <div id="brawlers"></div>
+  <p><span class="key">A</span> <span class="key">D</span> pick a brawler · <span class="key">Space</span> to brawl</p>
+  <p class="dim"><span class="key">WASD</span> move · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · land shots to reload · <span class="key">E</span> super · <span class="key">?</span> controls</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back</p>
+  <div id="pausePerks"></div>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">GAME OVER</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p>Press <span class="key">Space</span> to play again</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>CONTROLS</h1>
+  <table>
+    <tr><td class="key">WASD / arrows</td><td>Move</td></tr>
+    <tr><td class="key">Mouse</td><td>Aim</td></tr>
+    <tr><td class="key">Left click</td><td>Shoot (hold to keep firing) · <span class="key">Space</span> also fires</td></tr>
+    <tr><td class="key">Ammo</td><td>Reload by landing shots — every hit fills the next pip, and a takedown refills a whole one</td></tr>
+    <tr><td class="key">Tempo</td><td>Takedowns that keep coming chain into a combo — the counter climbs and so does the score</td></tr>
+    <tr><td class="key">E</td><td>Super — slow to earn, and worth the wait</td></tr>
+    <tr><td class="key">1 2 3</td><td>Pick a power-up from a chest</td></tr>
+    <tr><td class="key">A D / ← →</td><td>Pick a brawler on the title</td></tr>
+    <tr><td class="key">Space</td><td>Start, play again</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume</td></tr>
+    <tr><td class="key">Q</td><td>Back, from a pause</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">?</td><td>This help</td></tr>
+  </table>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<div id="cards" class="screen"><div>
+  <h1>POWER UP</h1>
+  <p class="dim">Pick one · <span class="key">1</span> <span class="key">2</span> <span class="key">3</span> or click</p>
+  <div id="cardRow"></div>
+</div></div>
+
+<script type="module">
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'thornbrawl';
+const PALETTE = themed({
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+});
+const BEST_IS = 'higher';                 // 'lower' for times and move counts: then only a won round can set it
+const formatScore = value => Math.floor(value).toLocaleString();
+
+const KEY_REPEAT = false;                 // true: a held move key repeats, for cursors on boards and cards
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.Fog(PALETTE.background, 60, 140);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
+sun.position.set(6, 15, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 60 });
+scene.add(sun);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+  action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
+  super: ['KeyE'], deflect: ['KeyF'],
+};
+const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => ACTIONS[action].some(code => _held.has(code));
+const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+addEventListener('keydown', event => {
+  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
+  _held.add(event.code);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME
+// =============================================================================
+const ARENA_X = 14, ARENA_Z = 9;   // half extents of the arena
+const WIN_WAVE = 20;               // hold the garden this long and the run is won
+
+// ---------------------------------------------------------------------------
+// Brawlers
+// ---------------------------------------------------------------------------
+const BRAWLERS = [
+  {
+    id: 'grizz', name: 'GRIZZ', role: 'BRUISER', blurb: 'Shotgun spread. Huge health.',
+    hp: 5600, speed: 5.4, radius: 0.55, reload: 1.6, charge: 0.005, superName: 'SHOCKWAVE',
+    color: PALETTE.orange, trim: PALETTE.red,
+    fire: { cooldown: 0.7, pellets: 5, spread: 0.42, damage: 250, speed: 16, range: 7, size: 0.15 },
+    stats: { hp: 0.95, speed: 0.55, range: 0.4 },
+  },
+  {
+    id: 'pip', name: 'PIP', role: 'MARKSMAN', blurb: 'One long needle. Fragile.',
+    hp: 3400, speed: 5.8, radius: 0.45, reload: 1.7, charge: 0.02, superName: 'RAIL SHOT',
+    color: PALETTE.cyan, trim: PALETTE.blue,
+    fire: { cooldown: 0.62, pellets: 1, spread: 0, damage: 760, speed: 26, range: 13, size: 0.12 },
+    stats: { hp: 0.45, speed: 0.7, range: 0.95 },
+  },
+  {
+    id: 'jolt', name: 'JOLT', role: 'SKIRMISHER', blurb: 'A steady stream of trouble.',
+    hp: 4000, speed: 6.0, radius: 0.45, reload: 1.2, charge: 0.006, superName: 'OVERDRIVE',
+    color: PALETTE.yellow, trim: PALETTE.magenta,
+    fire: { cooldown: 0.18, pellets: 1, spread: 0.06, damage: 200, speed: 22, range: 9, size: 0.1 },
+    stats: { hp: 0.6, speed: 0.75, range: 0.6 },
+  },
+  {
+    id: 'cinder', name: 'CINDER', role: 'BOMBER', blurb: 'Lobs seed pods that burst.',
+    hp: 3800, speed: 5.3, radius: 0.45, reload: 1.5, charge: 0.02, superName: 'METEOR FALL',
+    color: PALETTE.orange, trim: PALETTE.magenta,
+    fire: { cooldown: 0.75, pellets: 1, spread: 0, damage: 430, speed: 13, range: 9.5, size: 0.2, explosive: true, lob: true },
+    stats: { hp: 0.5, speed: 0.6, range: 0.7 },
+    explodeMul: 2.4,
+  },
+  {
+    id: 'thorn', name: 'THORN', role: 'RUSHER', blurb: 'Three claws, point blank.',
+    hp: 4600, speed: 6.2, radius: 0.5, reload: 1.4, charge: 0.005, superName: 'BULL RUSH',
+    color: PALETTE.red, trim: PALETTE.orange,
+    fire: { cooldown: 0.42, pellets: 3, spread: 0.75, damage: 300, speed: 24, range: 3.0, size: 0.34 },
+    stats: { hp: 0.8, speed: 0.95, range: 0.2 },
+    lifesteal: 0.05,
+  },
+  {
+    id: 'moss', name: 'MOSS', role: 'KEEPER', blurb: 'Heals fast. Refuses to fall.',
+    hp: 4400, speed: 5.4, radius: 0.5, reload: 1.5, charge: 0.008, superName: 'BLOOM',
+    color: PALETTE.green, trim: PALETTE.cyan,
+    fire: { cooldown: 0.5, pellets: 2, spread: 0.3, damage: 300, speed: 20, range: 9, size: 0.16 },
+    stats: { hp: 0.75, speed: 0.65, range: 0.6 },
+    regenMul: 1.8, regenDelay: 2,
+  },
+];
+let brawlerIndex = 0;
+let brawler = BRAWLERS[0];
+
+// ---------------------------------------------------------------------------
+// Bots
+// ---------------------------------------------------------------------------
+const ENEMY_TYPES = {
+  grunt:    { hp: 700,  speed: 3.3, radius: 0.42, touch: 240, color: PALETTE.red },
+  spitter:  { hp: 540,  speed: 2.4, radius: 0.38, touch: 120, color: PALETTE.magenta,
+              ranged: { damage: 240, speed: 8.5, range: 8.5, cooldown: 1.7, size: 0.15 } },
+  sprinter: { hp: 420,  speed: 2.8, radius: 0.38, touch: 200, color: PALETTE.yellow },
+  bomber:   { hp: 650,  speed: 2.2, radius: 0.42, touch: 150, color: PALETTE.orange },
+  shielder: { hp: 1400, speed: 1.8, radius: 0.55, touch: 320, color: PALETTE.blue },
+  stinger:  { hp: 600,  speed: 2.0, radius: 0.40, touch: 120, color: PALETTE.cyan },
+  splitter: { hp: 800,  speed: 2.8, radius: 0.44, touch: 220, color: PALETTE.green },
+  pollener: { hp: 450,  speed: 2.6, radius: 0.36, touch: 100, color: PALETTE.yellow },
+  mite:     { hp: 220,  speed: 4.2, radius: 0.28, touch: 120, color: PALETTE.green },
+  ram:      { hp: 1500, speed: 2.0, radius: 0.60, touch: 380, color: PALETTE.orange },
+  wisp:     { hp: 500,  speed: 2.2, radius: 0.36, touch: 200, color: PALETTE.cyan },
+  vinelash: { hp: 700,  speed: 1.8, radius: 0.42, touch: 120, color: PALETTE.green },
+  turret:   { hp: 900,  speed: 0,   radius: 0.50, touch: 0,   color: PALETTE.muted },
+  brute:    { hp: 3600, speed: 1.9, radius: 0.85, touch: 460, color: PALETTE.orange },
+  boss:     { hp: 7500, speed: 1.5, radius: 1.2,  touch: 600, color: PALETTE.red },
+};
+// the wave each bot type joins the garden
+const WAVE_UNLOCKS = { spitter: 2, sprinter: 3, bomber: 4, shielder: 6, stinger: 7, splitter: 8, pollener: 9, ram: 11, wisp: 12, vinelash: 13, turret: 14 };
+
+// ---------------------------------------------------------------------------
+// The garden map
+// ---------------------------------------------------------------------------
+const WALLS = [
+  { x: 0, z: -ARENA_Z - 0.7, w: ARENA_X * 2 + 2.8, d: 1.4 },
+  { x: 0, z: ARENA_Z + 0.7, w: ARENA_X * 2 + 2.8, d: 1.4 },
+  { x: -ARENA_X - 0.7, z: 0, w: 1.4, d: ARENA_Z * 2 + 2.8 },
+  { x: ARENA_X + 0.7, z: 0, w: 1.4, d: ARENA_Z * 2 + 2.8 },
+  { x: 0, z: 0, w: 2.6, d: 1.3 },
+  { x: -6, z: -2.9, w: 1.5, d: 1.5 },
+  { x: 6, z: -2.9, w: 1.5, d: 1.5 },
+  { x: -6, z: 2.9, w: 1.5, d: 1.5 },
+  { x: 6, z: 2.9, w: 1.5, d: 1.5 },
+  { x: -10.6, z: -5.9, w: 3.2, d: 1.4 },
+  { x: 10.6, z: -5.9, w: 3.2, d: 1.4 },
+  { x: -10.6, z: 5.9, w: 3.2, d: 1.4 },
+  { x: 10.6, z: 5.9, w: 3.2, d: 1.4 },
+  { x: 0, z: -7, w: 4.6, d: 1.1 },
+  { x: 0, z: 7, w: 4.6, d: 1.1 },
+];
+const BUSHES = [
+  { x: -3.6, z: 3.8, r: 1.7 }, { x: 3.6, z: -3.8, r: 1.7 },
+  { x: -3.6, z: -3.8, r: 1.45 }, { x: 3.6, z: 3.8, r: 1.45 },
+  { x: -9.6, z: 0.6, r: 1.5 }, { x: 9.6, z: -0.6, r: 1.5 },
+];
+const SPAWNS = [[-12.6, -7.4], [12.6, -7.4], [-12.6, 7.4], [12.6, 7.4], [0, -8.1], [0, 8.1], [-12.8, 0], [12.8, 0]];
+
+// ---------------------------------------------------------------------------
+// Upgrades: the roguelike chest pool
+// ---------------------------------------------------------------------------
+const UPGRADES = [
+  { id: 'rally', name: 'PATCH UP', desc: 'Heal 35% of your health.', rarity: 'common', max: 99, weight: 1,
+    apply: () => { hero.hp = Math.min(maxHp(), hero.hp + maxHp() * 0.35); } },
+  { id: 'hp', name: 'THICK HIDE', desc: '+800 max health, and heal 800.', rarity: 'common', max: 5,
+    apply: () => { run.maxHpBonus += 800; hero.hp = Math.min(maxHp(), hero.hp + 800); } },
+  { id: 'speed', name: 'SPRING STEP', desc: '+8% move speed.', rarity: 'common', max: 4,
+    apply: () => { run.speedMul *= 1.08; } },
+  { id: 'damage', name: 'SHARP EDGE', desc: '+15% damage.', rarity: 'common', max: 5,
+    apply: () => { run.damageMul *= 1.15; } },
+  { id: 'firerate', name: 'QUICK HANDS', desc: '12% faster firing.', rarity: 'common', max: 4,
+    apply: () => { run.fireRateMul *= 0.88; } },
+  { id: 'reload', name: 'DEEP POCKETS', desc: 'You burn through ammo 15% slower.', rarity: 'common', max: 3,
+    apply: () => { run.drainMul *= 0.85; } },
+  { id: 'secondwind', name: 'SECOND WIND', desc: 'The empty pip comes back 35% faster.', rarity: 'common', max: 2,
+    apply: () => { run.dryMul *= 0.65; } },
+  { id: 'magnet', name: 'GOLDEN TOUCH', desc: 'Chests fly to you from twice as far.', rarity: 'common', max: 2,
+    apply: () => { run.pickupRange *= 1.6; } },
+  { id: 'range', name: 'LONG REACH', desc: '+12% shot range.', rarity: 'common', max: 3,
+    apply: () => { run.rangeMul *= 1.12; } },
+  { id: 'supercharge', name: 'HOT STREAK', desc: '+30% super charge.', rarity: 'common', max: 3,
+    apply: () => { run.superRateMul *= 1.3; } },
+  { id: 'crit', name: 'LUCKY BLOOM', desc: '+10% chance to crit for double damage.', rarity: 'rare', max: 3,
+    apply: () => { run.crit += 0.1; } },
+  { id: 'sap', name: 'SAP TAP', desc: 'Heal 6% of the damage you deal.', rarity: 'rare', max: 2,
+    apply: () => { run.lifesteal += 0.06; } },
+  { id: 'bigseeds', name: 'BIG SEEDS', desc: '+22% projectile size.', rarity: 'rare', max: 2,
+    apply: () => { run.sizeMul *= 1.22; } },
+  { id: 'doubletap', name: 'DOUBLE TAP', desc: '+1 projectile per shot.', rarity: 'rare', max: 2,
+    apply: () => { run.pelletsBonus += 1; } },
+  { id: 'adrenaline', name: 'ADRENALINE', desc: 'Heal 300 on every takedown.', rarity: 'rare', max: 2,
+    apply: () => { run.killHeal += 300; } },
+  { id: 'glass', name: 'GLASS CANNON', desc: '+35% damage, but −25% max health.', rarity: 'rare', max: 1,
+    apply: () => { run.damageMul *= 1.35; run.maxHpBonus -= brawler.hp * 0.25; hero.hp = Math.min(hero.hp, maxHp()); } },
+  { id: 'wildfire', name: 'WILDFIRE', desc: '30% faster firing, but −15% range.', rarity: 'rare', max: 1,
+    apply: () => { run.fireRateMul *= 0.7; run.rangeMul *= 0.85; } },
+  { id: 'juggernaut', name: 'JUGGERNAUT', desc: '+1200 max health, but −10% speed.', rarity: 'rare', max: 1,
+    apply: () => { run.maxHpBonus += 1200; hero.hp += 1200; run.speedMul *= 0.9; } },
+  { id: 'greed', name: 'GREEDY GROWTH', desc: '+1 projectile per shot, but +25% spread.', rarity: 'rare', max: 1,
+    apply: () => { run.pelletsBonus += 1; run.spreadMul *= 1.25; } },
+  { id: 'fulltank', name: 'FULL TANK', desc: '+10% move speed while your ammo is full.', rarity: 'rare', max: 2,
+    apply: () => { run.fullSpeed *= 1.1; } },
+  { id: 'overflow', name: 'OVERFLOW', desc: 'Hits while your ammo is full charge your super.', rarity: 'rare', max: 1,
+    apply: () => { run.overflow = true; } },
+  { id: 'aftershock', name: 'AFTERSHOCK', desc: 'Takedowns blast every nearby bot backwards.', rarity: 'rare', max: 1,
+    apply: () => { run.deathBlast = true; } },
+
+  { id: 'pierce', name: 'PIERCING THORN', desc: 'Shots pass through one more bot.', rarity: 'epic', max: 1,
+    apply: () => { run.muts.add('pierce'); } },
+  { id: 'ricochet', name: 'BOUNCE', desc: 'Shots bounce off walls once.', rarity: 'epic', max: 1,
+    apply: () => { run.muts.add('ricochet'); } },
+  { id: 'split', name: 'SPLIT SEED', desc: 'Shots split in two at half range.', rarity: 'epic', max: 1,
+    apply: () => { run.muts.add('split'); } },
+  { id: 'explosive', name: 'BLOOM BOMB', desc: 'Shots explode on impact.', rarity: 'epic', max: 1,
+    apply: () => { run.muts.add('explosive'); } },
+  { id: 'chain', name: 'CHAIN SPARK', desc: 'Hits arc to a nearby bot.', rarity: 'epic', max: 1,
+    apply: () => { run.muts.add('chain'); } },
+  { id: 'homing', name: 'SNAPPING VINE', desc: 'Shots curve toward bots.', rarity: 'epic', max: 1,
+    apply: () => { run.muts.add('homing'); } },
+  { id: 'poison', name: 'VENOM', desc: 'Hits poison for damage over time.', rarity: 'epic', max: 1,
+    apply: () => { run.muts.add('poison'); } },
+  { id: 'boomerang', name: 'COME BACK', desc: 'Shots return to you and can hit again.', rarity: 'epic', max: 1,
+    apply: () => { run.muts.add('boomerang'); } },
+  { id: 'frost', name: 'FROSTBITE', desc: 'Hits slow bots for a moment.', rarity: 'epic', max: 1,
+    apply: () => { run.muts.add('frost'); } },
+  { id: 'vampire', name: 'VAMPIRE BLOOM', desc: 'Heal 10% of the damage you deal.', rarity: 'epic', max: 1,
+    apply: () => { run.lifesteal += 0.1; } },
+  { id: 'prism', name: 'PRISM SHOT', desc: 'Split seeds pierce. Needs Split Seed.', rarity: 'epic', max: 1, need: 'split',
+    apply: () => { run.prism = true; } },
+  { id: 'firework', name: 'FIREWORK', desc: 'Bigger, stronger explosions. Needs Bloom Bomb.', rarity: 'epic', max: 1, need: 'explosive',
+    apply: () => { run.explodeRadius *= 1.6; run.explodeDamage += 0.3; } },
+  { id: 'storm', name: 'STORM NEEDLE', desc: 'Sparks chain two more times. Needs Chain Spark.', rarity: 'epic', max: 1, need: 'chain',
+    apply: () => { run.chainJumps += 2; } },
+  { id: 'headhunter', name: 'HEADHUNTER', desc: 'Takedowns refill two pips instead of one. Needs Deep Pockets.', rarity: 'epic', max: 1, need: 'reload',
+    apply: () => { run.killAmmo = 2; } },
+];
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+const geo = {
+  disc: new THREE.CylinderGeometry(1, 1, 1, 24),
+  ring: new THREE.RingGeometry(0.8, 1, 24),
+  enemyRing: new THREE.RingGeometry(0.7, 1, 6),
+  hex: new THREE.RingGeometry(0.72, 1, 6),
+  eye: new THREE.SphereGeometry(0.09, 8, 6),
+  bullet: new THREE.SphereGeometry(1, 8, 6),
+  shard: new THREE.CircleGeometry(0.1, 5),
+  bar: new THREE.PlaneGeometry(1, 0.14),
+  box: new THREE.BoxGeometry(1, 1, 1),
+  bush: new THREE.CircleGeometry(1, 16),
+  cone: new THREE.ConeGeometry(1, 1, 8),
+};
+
+let hero, enemies = [], shots = [], bombs = [], chests = [], effects = [], spawnQueue = [];
+let wave = 0, waveBreak = 1, kills = 0, superCharge = 0, ammo = 3, shotT = 0, clearShown = false;
+let combo = 0, comboT = 0;               // takedowns that keep coming score heavier
+let sinceHit = 99, overdrive = 0, facing = Math.PI, aim = Math.PI, bannerT = 0, rootT = 0;
+// Ammo never refills on its own: every shot you land pays part of itself back, a takedown refills a
+// whole pip, and running dry slowly creeps one pip back so you are never stuck.
+let ammoFill = 0, volley = 0, refundedVolley = -1;
+let ammoPips = [], ammoFills = [];
+let parryT = 0, deflectCd = 0;              // GRIZZ's hidden barrel slap (F)
+let focusT = 0, focusCd = 0;                // PIP's LOCK-IN: a steadied shot (F)
+let riposteT = 0, riposteCd = 0;            // THORN's RIPOSTE: claws out for the next hit (F)
+let popCd = 0;                             // CINDER's POP: burst every pod in the air (F)
+let shieldT = 0;                            // MOSS's Bloom: a few seconds of armor
+let fovPunch = 0, superReadyPrev = false;
+let run = null;
+let cardsOpen = false, cardChoices = [];
+let mouseHeld = false;
+
+let playerGroup, playerRing, playerMarker, playerGunPivot, playerBodyMat, playerTrimMat, playerMarkerMat;
+let aimGuide, aimLine, crosshair, aimArrowMat;
+let eyeMat, barTrackMat, barFillMat, shotMatPlayer, shotMatEnemy;
+let bombMat, shieldMat, auraMat, beamMat, chestMat, chestLidMat, chestBandMat, chestGlowMat;
+let rootRing, rootRingMat;
+let bloomRing, bloomRingMat;
+const enemyMats = {}, particleMats = {}, particlePool = [];
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+function mix(a, b, t) { return '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString(); }
+function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`; }
+function flat(mesh) { mesh.rotation.x = -Math.PI / 2; return mesh; }
+function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+function newRun() {
+  return {
+    damageMul: 1, fireRateMul: 1, speedMul: 1, maxHpBonus: 0, rangeMul: 1, sizeMul: 1,
+    superRateMul: 1, lifesteal: brawler.lifesteal ?? 0, crit: 0, pelletsBonus: 0, spreadMul: 1, killHeal: 0,
+    explodeRadius: 1, explodeDamage: 0.5, chainJumps: 1, prism: false,
+    drainMul: 1, dryMul: 1, killAmmo: 1, overflow: false, fullSpeed: 1, pickupRange: 1, deathBlast: false,
+    owned: [], muts: new Set(),
+  };
+}
+const maxHp = () => Math.max(1, brawler.hp + run.maxHpBonus);
+
+// The world point under the cursor, clamped to the weapon's reach.
+function aimPoint() {
+  const p = pickPlane(0.44);                                // the plane the crosshair actually floats on, so it sits dead under the mouse
+  let dx = p ? p.x - hero.x : Math.sin(aim);
+  let dz = p ? p.z - hero.z : Math.cos(aim);
+  let len = Math.hypot(dx, dz);
+  if (len < 0.01) { dx = Math.sin(aim); dz = Math.cos(aim); len = 1; }
+  const max = Math.max(2, brawler.fire.range * run.rangeMul * 1.15);
+  const dist = Math.min(len, max);
+  // The crosshair is the cursor, so it sits under the mouse, not at gun range. 26 keeps a
+  // grazing ray from throwing it to the horizon.
+  const cursor = Math.min(len, 26);
+  return { x: hero.x + dx / len * dist, z: hero.z + dz / len * dist, angle: Math.atan2(dx, dz), dist, cursor };
+}
+
+// ---------------------------------------------------------------------------
+// Arena floor texture
+// ---------------------------------------------------------------------------
+function makeArenaTexture() {
+  const W = 1024, H = 660;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext('2d');
+  const light = PALETTE.mode === 'light';
+  const base = mix(PALETTE.background, PALETTE.green, light ? 0.42 : 0.22);
+  g.fillStyle = base;
+  g.fillRect(0, 0, W, H);
+  const cell = 60;
+  for (let y = 0; y < H; y += cell) for (let x = 0; x < W; x += cell) {
+    const odd = ((x / cell) + (y / cell)) % 2 === 0;
+    g.fillStyle = odd ? mix(base, PALETTE.green, light ? 0.2 : 0.12) : mix(base, PALETTE.background, light ? 0.2 : 0.12);
+    g.fillRect(x, y, cell, cell);
+  }
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = rgba(i % 2 ? PALETTE.green : PALETTE.background, 0.18);
+    g.fillRect(random() * W, random() * H, 2 + random() * 3, 2 + random() * 3);
+  }
+  g.strokeStyle = rgba(PALETTE.muted, 0.9);
+  g.lineWidth = 22;
+  g.strokeRect(11, 11, W - 22, H - 22);
+  g.strokeStyle = rgba(PALETTE.accent, 0.25);
+  g.lineWidth = 4;
+  g.strokeRect(30, 30, W - 60, H - 60);
+  g.strokeStyle = rgba(PALETTE.accent, 0.3);
+  g.lineWidth = 5;
+  g.beginPath(); g.arc(W / 2, H / 2, 95, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(W / 2, H / 2, 55, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.moveTo(W / 2 - 40, H / 2); g.lineTo(W / 2 + 40, H / 2); g.stroke();
+  g.beginPath(); g.moveTo(W / 2, H / 2 - 40); g.lineTo(W / 2, H / 2 + 40); g.stroke();
+  for (const [cx, cy] of [[46, 46], [W - 46, 46], [46, H - 46], [W - 46, H - 46]]) {
+    g.strokeStyle = rgba(PALETTE.yellow, 0.35);
+    g.lineWidth = 3;
+    g.beginPath(); g.arc(cx, cy, 14, 0, Math.PI * 2); g.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+// ---------------------------------------------------------------------------
+// Collision helpers
+// ---------------------------------------------------------------------------
+function collideCircle(e) {
+  for (const w of WALLS) {
+    const hx = w.w / 2, hz = w.d / 2;
+    const cx = clamp(e.x, w.x - hx, w.x + hx);
+    const cz = clamp(e.z, w.z - hz, w.z + hz);
+    const dx = e.x - cx, dz = e.z - cz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= e.radius * e.radius) continue;
+    if (d2 > 1e-8) {
+      const d = Math.sqrt(d2);
+      e.x = cx + (dx / d) * e.radius;
+      e.z = cz + (dz / d) * e.radius;
+    } else {
+      const px = hx + e.radius - Math.abs(e.x - w.x);
+      const pz = hz + e.radius - Math.abs(e.z - w.z);
+      if (px < pz) e.x = w.x + Math.sign(e.x - w.x || 1) * (hx + e.radius);
+      else e.z = w.z + Math.sign(e.z - w.z || 1) * (hz + e.radius);
+    }
+  }
+}
+
+function clampArena(e) {
+  e.x = clamp(e.x, -ARENA_X + e.radius, ARENA_X - e.radius);
+  e.z = clamp(e.z, -ARENA_Z + e.radius, ARENA_Z - e.radius);
+}
+
+function pointInWalls(x, z, pad) {
+  return WALLS.some(w => Math.abs(x - w.x) <= w.w / 2 + pad && Math.abs(z - w.z) <= w.d / 2 + pad);
+}
+
+function segAabb(x1, z1, x2, z2, minX, minZ, maxX, maxZ) {
+  let t0 = 0, t1 = 1;
+  const dx = x2 - x1, dz = z2 - z1;
+  for (const [p, d, min, max] of [[x1, dx, minX, maxX], [z1, dz, minZ, maxZ]]) {
+    if (Math.abs(d) < 1e-9) {
+      if (p < min || p > max) return false;
+    } else {
+      let ta = (min - p) / d, tb = (max - p) / d;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta);
+      t1 = Math.min(t1, tb);
+      if (t0 > t1) return false;
+    }
+  }
+  return true;
+}
+
+function lineHitsWall(x1, z1, x2, z2) {
+  return WALLS.some(w => segAabb(x1, z1, x2, z2, w.x - w.w / 2, w.z - w.d / 2, w.x + w.w / 2, w.z + w.d / 2));
+}
+
+function bushAt(x, z) {
+  return BUSHES.some(b => (x - b.x) ** 2 + (z - b.z) ** 2 < b.r * b.r);
+}
+
+function nearestEnemyTo(x, z, maxDist) {
+  let best = null, bestD = maxDist * maxDist;
+  for (const e of enemies) {
+    const d = (e.x - x) ** 2 + (e.z - z) ** 2;
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------------------
+// Build
+// ---------------------------------------------------------------------------
+function build() {
+  eyeMat = new THREE.MeshBasicMaterial({ color: PALETTE.background });
+
+  // ---- arena floor: flat and unlit so it matches the page; a shadow catcher takes the shadows
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
+  outer.rotation.x = -Math.PI / 2;
+  outer.position.y = -0.03;
+  scene.add(outer);
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_X * 2 + 2.8, ARENA_Z * 2 + 2.8), new THREE.MeshBasicMaterial({ map: makeArenaTexture() }));
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+
+  const shadows = new THREE.Mesh(floor.geometry, new THREE.ShadowMaterial({ opacity: 0.22 }));
+  shadows.rotation.x = -Math.PI / 2;
+  shadows.position.y = 0.02;
+  shadows.receiveShadow = true;
+  scene.add(shadows);
+
+  // ---- garden walls, with a mossy top
+  const wallMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.muted, PALETTE.background, 0.15), roughness: 0.85 });
+  const wallTopMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.green, PALETTE.muted, 0.4), roughness: 0.8 });
+  for (const w of WALLS) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w.w, 1.1, w.d), wallMat);
+    mesh.position.set(w.x, 0.55, w.z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w.w * 1.02, 0.06, w.d * 1.02), wallTopMat);
+    top.position.set(w.x, 1.13, w.z);
+    scene.add(top);
+  }
+
+  // ---- hedges: hiding spots
+  const bushMat = new THREE.MeshBasicMaterial({ color: mix(PALETTE.green, PALETTE.background, 0.05), transparent: true, opacity: 0.9 });
+  const bushDark = new THREE.MeshBasicMaterial({ color: mix(PALETTE.green, PALETTE.background, 0.45), transparent: true, opacity: 0.9 });
+  for (const b of BUSHES) {
+    const leaf = flat(new THREE.Mesh(geo.bush, bushMat));
+    leaf.scale.setScalar(b.r);
+    leaf.position.set(b.x, 0.03, b.z);
+    scene.add(leaf);
+    const shade = flat(new THREE.Mesh(geo.bush, bushDark));
+    shade.scale.setScalar(b.r * 0.55);
+    shade.position.set(b.x + b.r * 0.25, 0.035, b.z - b.r * 0.2);
+    scene.add(shade);
+    const shade2 = flat(new THREE.Mesh(geo.bush, bushDark));
+    shade2.scale.setScalar(b.r * 0.4);
+    shade2.position.set(b.x - b.r * 0.3, 0.035, b.z + b.r * 0.25);
+    scene.add(shade2);
+  }
+
+  // ---- the brawler
+  playerGroup = new THREE.Group();
+  playerBodyMat = new THREE.MeshStandardMaterial({ color: brawler.color, roughness: 0.45, emissive: brawler.color, emissiveIntensity: 0.2, transparent: true });
+  playerTrimMat = new THREE.MeshStandardMaterial({ color: mix(brawler.trim, PALETTE.foreground, 0.45), roughness: 0.35, emissive: brawler.trim, emissiveIntensity: 0.35, transparent: true });
+  const body = new THREE.Mesh(geo.disc, playerBodyMat);
+  body.name = 'body';
+  body.scale.set(brawler.radius * 1.3, 0.6, brawler.radius * 1.3);
+  body.position.y = 0.25;
+  body.castShadow = true;
+  playerGroup.add(body);
+
+  playerRing = flat(new THREE.Mesh(geo.ring, playerTrimMat));
+  playerRing.position.y = 0.52;
+  playerRing.scale.setScalar(brawler.radius * 1.58);
+  playerGroup.add(playerRing);
+
+  // a ring that always draws on top, so you can find yourself in a pile of bots
+  playerMarkerMat = new THREE.MeshBasicMaterial({ color: brawler.color, transparent: true, opacity: 0.45, depthWrite: false, depthTest: false });
+  playerMarker = flat(new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32), playerMarkerMat));
+  playerMarker.position.y = 0.5;
+  playerMarker.scale.setScalar(brawler.radius * 2.6);
+  playerGroup.add(playerMarker);
+
+  playerGunPivot = new THREE.Group();
+  playerGunPivot.position.y = 0.55;
+  playerGroup.add(playerGunPivot);
+  const gun = new THREE.Mesh(geo.box, playerTrimMat);
+  gun.scale.set(0.2, 0.16, 0.8);
+  gun.position.z = 0.48;
+  playerGunPivot.add(gun);
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(geo.eye, eyeMat);
+    eye.position.set(sx * 0.16, 0.03, 0.22);
+    playerGunPivot.add(eye);
+  }
+  scene.add(playerGroup);
+
+  // ---- cursor aim: a line and a crosshair on the ground
+  aimGuide = new THREE.Group();
+  aimArrowMat = new THREE.MeshBasicMaterial({ color: brawler.color, transparent: true, opacity: 0.3, depthWrite: false });
+  aimLine = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 1), aimArrowMat);
+  aimLine.position.y = 0.02;
+  aimGuide.add(aimLine);
+  crosshair = new THREE.Group();
+  // White with a dark edge under it, so the pointer reads on any floor, dark or light.
+  const crossMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthWrite: false });
+  const crossEdgeMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false });
+  const crossPart = (geometry, material, y) => {
+    const part = flat(new THREE.Mesh(geometry, material));
+    part.position.y = y;
+    crosshair.add(part);
+    return part;
+  };
+  crossPart(new THREE.RingGeometry(0.22, 0.42, 20), crossEdgeMat, 0.02);
+  crossPart(new THREE.RingGeometry(0.27, 0.36, 20), crossMat, 0.025);
+  crossPart(new THREE.CircleGeometry(0.13, 12), crossEdgeMat, 0.02);   // where you are actually aiming
+  crossPart(new THREE.CircleGeometry(0.08, 12), crossMat, 0.025);
+  for (const a of [0, Math.PI / 2]) {
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.55), crossMat);
+    tick.rotation.y = a;
+    tick.position.y = 0.025;
+    crosshair.add(tick);
+  }
+  aimGuide.add(crosshair);
+  scene.add(aimGuide);
+
+  // ---- vines that hold you in place
+  rootRingMat = new THREE.MeshBasicMaterial({ color: PALETTE.green, transparent: true, opacity: 0.7, depthWrite: false });
+  rootRing = flat(new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 20), rootRingMat));
+  rootRing.position.y = 0.06;
+  rootRing.visible = false;
+  scene.add(rootRing);
+
+  // ---- MOSS's Bloom armor, a living shell while it lasts
+  bloomRingMat = new THREE.MeshBasicMaterial({ color: PALETTE.green, transparent: true, opacity: 0.7, depthWrite: false });
+  bloomRing = flat(new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 26), bloomRingMat));
+  bloomRing.position.y = 0.07;
+  bloomRing.visible = false;
+  scene.add(bloomRing);
+
+  // ---- bots
+  for (const [type, def] of Object.entries(ENEMY_TYPES)) {
+    const bodyCol = mix(def.color, PALETTE.background, type === 'wisp' ? 0.1 : 0.3);
+    enemyMats[type] = {
+      body: new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.5, emissive: bodyCol, emissiveIntensity: 0.18, transparent: type === 'wisp', opacity: type === 'wisp' ? 0.62 : 1 }),
+      trim: new THREE.MeshStandardMaterial({ color: mix(def.color, PALETTE.background, 0.55), roughness: 0.5 }),
+      glow: new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.8 }),
+    };
+  }
+  barTrackMat = new THREE.MeshBasicMaterial({ color: mix(PALETTE.background, PALETTE.foreground, 0.25) });
+  barFillMat = new THREE.MeshBasicMaterial({ color: PALETTE.green });
+  shieldMat = new THREE.MeshBasicMaterial({ color: PALETTE.blue, transparent: true, opacity: 0.75 });
+  auraMat = new THREE.MeshBasicMaterial({ color: PALETTE.green, transparent: true, opacity: 0.25 });
+  beamMat = new THREE.MeshBasicMaterial({ color: PALETTE.red, transparent: true, opacity: 0.55 });
+  bombMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.foreground, PALETTE.background, 0.4), roughness: 0.4, emissive: PALETTE.red, emissiveIntensity: 0.5 });
+
+  // ---- shots
+  shotMatPlayer = new THREE.MeshStandardMaterial({ color: brawler.trim, emissive: brawler.trim, emissiveIntensity: 1.2, roughness: 0.3 });
+  shotMatEnemy = new THREE.MeshStandardMaterial({ color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: 1.1, roughness: 0.3 });
+
+  // ---- chests
+  chestMat = new THREE.MeshStandardMaterial({ color: PALETTE.yellow, roughness: 0.5, emissive: PALETTE.yellow, emissiveIntensity: 0.25 });
+  chestLidMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.yellow, PALETTE.foreground, 0.35), roughness: 0.45 });
+  chestBandMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.orange, PALETTE.background, 0.35), roughness: 0.5 });
+  chestGlowMat = new THREE.MeshBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.5, depthWrite: false });
+
+  // ---- particles
+  particleMats.spark = new THREE.MeshBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.9 });
+  particleMats.hurt = new THREE.MeshBasicMaterial({ color: PALETTE.red, transparent: true, opacity: 0.9 });
+  particleMats.kill = new THREE.MeshBasicMaterial({ color: PALETTE.magenta, transparent: true, opacity: 0.9 });
+  particleMats.ghost = new THREE.MeshBasicMaterial({ color: PALETTE.muted, transparent: true, opacity: 0.8 });
+  particleMats.heal = new THREE.MeshBasicMaterial({ color: PALETTE.green, transparent: true, opacity: 0.9 });
+  for (let i = 0; i < 110; i++) {
+    const mesh = new THREE.Mesh(geo.shard, particleMats.spark);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.visible = false;
+    scene.add(mesh);
+    particlePool.push({ mesh, life: 0, maxLife: 1, vx: 0, vz: 0 });
+  }
+
+  // ---- HUD bits
+  ammoPips = [...$('deckPips').querySelectorAll('.pip')];
+  ammoFills = ammoPips.map(p => p.querySelector('i'));
+  buildBrawlerCards();
+
+  // ---- input the frame doesn't cover: held mouse button, and card picks
+  addEventListener('pointerdown', event => { if (event.button === 0) mouseHeld = true; });
+  addEventListener('pointerup', event => { if (event.button === 0) mouseHeld = false; });
+  addEventListener('blur', () => { mouseHeld = false; });
+  addEventListener('contextmenu', event => event.preventDefault());   // no browser menu mid-fight
+  addEventListener('keydown', event => {
+    if (!cardsOpen) return;
+    const pick = { Digit1: 0, Digit2: 1, Digit3: 2 }[event.code];
+    if (pick !== undefined) chooseCard(pick);
+  });
+}
+
+function statRow(label, value, color) {
+  return `<div class="stat"><span>${label}</span><i><b style="width:${Math.round(value * 100)}%;background:${color}"></b></i></div>`;
+}
+
+function buildBrawlerCards() {
+  $('brawlers').innerHTML = BRAWLERS.map((b, i) => `
+    <div class="card${i === brawlerIndex ? ' sel' : ''}" data-i="${i}">
+      <div class="disc" style="--c:${b.color}">${b.name[0]}</div>
+      <h2>${b.name}</h2>
+      <p class="role" style="color:${b.color}">${b.role}</p>
+      <p class="blurb dim">${b.blurb}</p>
+      ${statRow('HP', b.stats.hp, b.color)}
+      ${statRow('SPD', b.stats.speed, b.color)}
+      ${statRow('RNG', b.stats.range, b.color)}
+    </div>`).join('');
+  $('brawlers').querySelectorAll('.card').forEach(card => card.addEventListener('click', () => chooseBrawler(Number(card.dataset.i))));
+}
+
+function chooseBrawler(i) {
+  brawlerIndex = (i + BRAWLERS.length) % BRAWLERS.length;
+  brawler = BRAWLERS[brawlerIndex];
+  document.querySelectorAll('#brawlers .card').forEach((el, j) => el.classList.toggle('sel', j === brawlerIndex));
+  paintPlayer();
+  sound(420 + brawlerIndex * 140, 0.07, 'triangle', 620 + brawlerIndex * 120, 0.05);
+}
+
+function paintPlayer() {
+  if (!playerGroup) return;
+  playerBodyMat.color.set(brawler.color);
+  playerBodyMat.emissive.set(brawler.color);
+  playerTrimMat.color.set(mix(brawler.trim, PALETTE.foreground, 0.45));
+  playerTrimMat.emissive.set(brawler.trim);
+  aimArrowMat.color.set(brawler.color);
+  if (shotMatPlayer) { shotMatPlayer.color.set(brawler.trim); shotMatPlayer.emissive.set(brawler.trim); }
+  playerGroup.getObjectByName('body').scale.set(brawler.radius * 1.3, 0.6, brawler.radius * 1.3);
+  playerRing.scale.setScalar(brawler.radius * 1.58);
+  playerMarker.scale.setScalar(brawler.radius * 2.6);
+  playerMarkerMat.color.set(brawler.color);
+}
+
+// ---------------------------------------------------------------------------
+// Bots, built from simple parts
+// ---------------------------------------------------------------------------
+function makeEnemyMesh(type, elite) {
+  const def = ENEMY_TYPES[type];
+  const mats = enemyMats[type];
+  const group = new THREE.Group();
+
+  const body = new THREE.Mesh(geo.disc, mats.body);
+  body.scale.set(def.radius * 1.1, 0.42, def.radius * 1.1);
+  body.position.y = 0.21;
+  body.castShadow = type !== 'wisp';
+  group.add(body);
+
+  const ring = flat(new THREE.Mesh(geo.enemyRing, mats.trim));
+  ring.position.y = 0.44;
+  ring.scale.setScalar(def.radius * 1.25);
+  group.add(ring);
+
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(geo.eye, eyeMat);
+    eye.position.set(sx * def.radius * 0.3, 0.46, def.radius * 0.52);
+    group.add(eye);
+  }
+
+  if (type === 'sprinter') {
+    for (const sx of [-1, 1]) {
+      const fin = new THREE.Mesh(geo.cone, mats.trim);
+      fin.scale.set(0.1, 0.5, 0.1);
+      fin.rotation.x = Math.PI / 2;
+      fin.position.set(sx * 0.2, 0.3, -def.radius);
+      group.add(fin);
+    }
+  } else if (type === 'bomber') {
+    const orb = new THREE.Mesh(geo.bullet, bombMat);
+    orb.scale.setScalar(0.18);
+    orb.position.y = 0.55;
+    group.add(orb);
+  } else if (type === 'shielder') {
+    const shield = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 0.16), shieldMat);
+    shield.position.set(0, 0.35, def.radius + 0.12);
+    shield.visible = false;
+    group.add(shield);
+    group.userData.shield = shield;
+  } else if (type === 'stinger') {
+    const barrel = new THREE.Mesh(geo.box, mats.trim);
+    barrel.scale.set(0.12, 0.1, 1.0);
+    barrel.position.set(0, 0.4, def.radius + 0.3);
+    group.add(barrel);
+    const beam = new THREE.Mesh(geo.box, beamMat);
+    beam.scale.set(0.06, 0.04, 16);
+    beam.position.set(0, 0.5, 8);
+    beam.visible = false;
+    group.add(beam);
+    group.userData.beam = beam;
+  } else if (type === 'pollener') {
+    for (let i = 0; i < 6; i++) {
+      const petal = new THREE.Mesh(geo.eye, mats.glow);
+      const a = i / 6 * Math.PI * 2;
+      petal.position.set(Math.sin(a) * def.radius * 1.15, 0.4, Math.cos(a) * def.radius * 1.15);
+      group.add(petal);
+    }
+    const aura = flat(new THREE.Mesh(geo.bush, auraMat));
+    aura.scale.setScalar(4);
+    aura.position.y = 0.05;
+    group.add(aura);
+  } else if (type === 'splitter') {
+    const lump = new THREE.Mesh(geo.disc, mats.trim);
+    lump.scale.set(def.radius * 0.7, 0.35, def.radius * 0.7);
+    lump.position.set(def.radius * 0.4, 0.45, -def.radius * 0.3);
+    group.add(lump);
+  } else if (type === 'ram') {
+    for (const sx of [-1, 1]) {
+      const horn = new THREE.Mesh(geo.cone, mats.trim);
+      horn.scale.set(0.14, 0.6, 0.14);
+      horn.rotation.x = Math.PI / 2;
+      horn.position.set(sx * 0.3, 0.45, def.radius + 0.15);
+      group.add(horn);
+    }
+  } else if (type === 'vinelash') {
+    const vine = new THREE.Mesh(geo.box, mats.trim);
+    vine.scale.set(0.1, 0.08, 1.4);
+    vine.rotation.y = 0.6;
+    vine.position.set(0.25, 0.4, 0.3);
+    group.add(vine);
+  } else if (type === 'turret') {
+    const base = flat(new THREE.Mesh(geo.hex, mats.trim));
+    base.position.y = 0.46;
+    base.scale.setScalar(def.radius * 1.5);
+    group.add(base);
+    const barrel = new THREE.Mesh(geo.box, mats.trim);
+    barrel.scale.set(0.14, 0.12, 0.9);
+    barrel.position.set(0, 0.5, def.radius * 0.8);
+    group.add(barrel);
+    group.userData.barrel = barrel;
+  } else if (type === 'brute' || type === 'boss') {
+    for (const sx of [-1, 1]) {
+      const pad = new THREE.Mesh(geo.box, mats.trim);
+      pad.scale.set(0.34, 0.3, 0.5);
+      pad.position.set(sx * def.radius * 0.85, 0.42, 0);
+      group.add(pad);
+    }
+    if (type === 'boss') for (let i = 0; i < 8; i++) {
+      const spike = new THREE.Mesh(geo.cone, mats.trim);
+      const a = i / 8 * Math.PI * 2;
+      spike.scale.set(0.12, 0.5, 0.12);
+      spike.position.set(Math.sin(a) * def.radius * 1.25, 0.6, Math.cos(a) * def.radius * 1.25);
+      group.add(spike);
+    }
+  }
+
+  const barWidth = def.radius * 2.6;
+  const track = flat(new THREE.Mesh(geo.bar, barTrackMat));
+  track.scale.x = barWidth;
+  track.position.set(0, 1.05, -def.radius - 0.36);
+  group.add(track);
+  const fill = flat(new THREE.Mesh(geo.bar, barFillMat));
+  fill.position.set(0, 1.06, -def.radius - 0.36);
+  group.add(fill);
+  group.userData.fill = fill;
+  group.userData.barWidth = barWidth;
+
+  if (elite) {
+    const crown = flat(new THREE.Mesh(new THREE.RingGeometry(1.25, 1.45, 24), new THREE.MeshBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.8 })));
+    crown.position.y = 0.5;
+    crown.scale.setScalar(def.radius);
+    group.add(crown);
+    group.scale.setScalar(1.12);
+  }
+  return group;
+}
+
+// ---------------------------------------------------------------------------
+// Chests and cards
+// ---------------------------------------------------------------------------
+function makeChestMesh() {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(geo.box, chestMat);
+  base.scale.set(0.55, 0.32, 0.4);
+  base.position.y = 0.16;
+  base.castShadow = true;
+  g.add(base);
+  const lid = new THREE.Mesh(geo.box, chestLidMat);
+  lid.scale.set(0.58, 0.16, 0.43);
+  lid.position.y = 0.38;
+  g.add(lid);
+  const band = new THREE.Mesh(geo.box, chestBandMat);
+  band.scale.set(0.12, 0.5, 0.44);
+  band.position.y = 0.18;
+  g.add(band);
+  const glow = flat(new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 24), chestGlowMat));
+  glow.position.y = 0.02;
+  glow.scale.setScalar(0.85);
+  g.add(glow);
+  return g;
+}
+
+function dropChest(x, z, n = 1) {
+  for (let i = 0; i < n; i++) {
+    const mesh = makeChestMesh();
+    mesh.position.set(x + i * 0.9, 0, z);
+    scene.add(mesh);
+    chests.push({ x: x + i * 0.9, z, mesh, t: random() * 6 });
+  }
+}
+
+function drawCards() {
+  const counts = {};
+  for (const id of run.owned) counts[id] = (counts[id] || 0) + 1;
+  let pool = UPGRADES.filter(u => (counts[u.id] ?? 0) < (u.max ?? 1) && (!u.need || (counts[u.need] ?? 0) > 0));
+  const choices = [];
+  while (choices.length < 3 && pool.length) {
+    const weights = pool.map(u => u.weight ?? { common: 5, rare: 3, epic: 1.2 }[u.rarity] ?? 1);
+    const total = weights.reduce((a, b) => a + b, 0);
+    let roll = random() * total, idx = 0;
+    while (idx < pool.length - 1 && roll > weights[idx]) { roll -= weights[idx]; idx++; }
+    choices.push(pool[idx]);
+    pool.splice(idx, 1);
+  }
+  return choices;
+}
+
+function openCards() {
+  if (cardsOpen) return;
+  cardsOpen = true;
+  cardChoices = drawCards();
+  $('cardRow').innerHTML = cardChoices.map((u, i) => `
+    <button class="pick ${u.rarity}" data-i="${i}">
+      <span class="num">${i + 1}</span>
+      <h2>${u.name}</h2>
+      <p>${u.desc}</p>
+      <span class="rar">${u.rarity.toUpperCase()}</span>
+    </button>`).join('');
+  $('cardRow').querySelectorAll('.pick').forEach(btn => btn.addEventListener('click', () => chooseCard(Number(btn.dataset.i))));
+  $('cards').classList.add('show');
+  sound(523, 0.15, 'triangle', 784, 0.08);
+  sound(659, 0.2, 'triangle', 988, 0.06);
+}
+
+function chooseCard(i) {
+  if (!cardsOpen) return;
+  const u = cardChoices[i];
+  if (!u) return;
+  u.apply();
+  run.owned.push(u.id);
+  cardsOpen = false;
+  $('cards').classList.remove('show');
+  updatePerks();
+  sound(660, 0.12, 'triangle', 990, 0.08);
+  burst(hero.x, hero.z, 10, 'heal');
+}
+
+function updatePerks() {
+  const counts = {};
+  for (const id of run.owned) counts[id] = (counts[id] || 0) + 1;
+  const items = Object.entries(counts).map(([id, n]) => {
+    const u = UPGRADES.find(u => u.id === id);
+    return { name: u ? u.name : id, n, rarity: u?.rarity ?? 'common' };
+  });
+  const label = it => `${it.name}${it.n > 1 ? ` ×${it.n}` : ''}`;
+  $('perks').innerHTML = items.map(it => `<span class="${it.rarity}">${label(it)}</span>`).join('');
+  $('pausePerks').textContent = items.length ? items.map(label).join(' · ') : '';
+}
+
+// ---------------------------------------------------------------------------
+// Effects and particles
+// ---------------------------------------------------------------------------
+function burst(x, z, n, kind) {
+  const material = particleMats[kind] ?? particleMats.spark;
+  let spawned = 0;
+  for (const p of particlePool) {
+    if (p.life > 0) continue;
+    const a = random() * Math.PI * 2, sp = 1.5 + random() * 4;
+    p.mesh.visible = true;
+    p.mesh.material = material;
+    p.mesh.position.set(x, 0.35 + random() * 0.3, z);
+    p.vx = Math.cos(a) * sp;
+    p.vz = Math.sin(a) * sp;
+    p.maxLife = p.life = 0.3 + random() * 0.35;
+    p.mesh.scale.setScalar(1);
+    if (++spawned >= n) break;
+  }
+}
+
+function addEffect(mesh, life, grow = 0) {
+  mesh.userData.life = life;
+  mesh.userData.maxLife = life;
+  mesh.userData.grow = grow;
+  scene.add(mesh);
+  effects.push(mesh);
+}
+
+function ringFx(x, z, color, life, grow = 2, y = 0.4) {
+  const m = flat(new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide })));
+  m.position.set(x, y, z);
+  addEffect(m, life, grow);
+}
+
+function chainFx(x1, z1, x2, z2) {
+  const dx = x2 - x1, dz = z2 - z1;
+  const len = Math.hypot(dx, dz) || 0.1;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, len), new THREE.MeshBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.9 }));
+  m.position.set(x1 + dx / 2, 0.5, z1 + dz / 2);
+  m.rotation.y = Math.atan2(dx, dz);
+  addEffect(m, 0.18);
+}
+
+// A quick wash over the whole screen — the punch behind a super, a takedown or a hit taken.
+function screenFlash(color, alpha = 0.3, ms = 250) {
+  const el = $('flash');
+  // Screen reads as a glow on a dark theme; on a light one it would vanish, so multiply instead.
+  el.style.mixBlendMode = PALETTE.mode === 'light' ? 'multiply' : 'screen';
+  el.style.transition = 'none';
+  el.style.background = color;
+  el.style.opacity = String(alpha);
+  void el.offsetWidth;                                      // commit the start value...
+  el.style.transition = `opacity ${ms}ms ease-out`;         // ...then fade it out
+  el.style.opacity = '0';
+}
+
+// ---------------------------------------------------------------------------
+// Shots
+// ---------------------------------------------------------------------------
+function spawnShot(o) {
+  const playerShot = o.from === 'player';
+  const muts = playerShot ? run.muts : new Set();
+  const s = {
+    x: o.x, z: o.z, dx: o.dx, dz: o.dz, speed: o.speed, damage: o.damage,
+    left: o.range, range: o.range, maxLeft: Math.max(0.001, o.range), lob: o.lob ?? false, size: o.size, from: o.from,
+    pierce: o.pierce ?? (muts.has('pierce') ? 1 : 0),
+    ricochet: o.ricochet ?? (muts.has('ricochet') ? 1 : 0),
+    split: o.split ?? muts.has('split'),
+    explosive: o.explosive ?? muts.has('explosive'),
+    chain: o.chain ?? muts.has('chain'),
+    homing: o.homing ?? muts.has('homing'),
+    poison: o.poison ?? muts.has('poison'),
+    boomerang: o.boomerang ?? muts.has('boomerang'),
+    frost: o.frost ?? muts.has('frost'),
+    vine: o.vine ?? false,
+    child: o.child ?? false,
+    volley: o.volley ?? -1, refunded: false,
+    returning: false,
+    hitSet: new Set(),
+  };
+  const mesh = new THREE.Mesh(geo.bullet, s.from === 'player' ? shotMatPlayer : shotMatEnemy);
+  mesh.scale.set(s.size, s.size * 0.5, s.size);
+  mesh.position.set(s.x, 0.45, s.z);
+  scene.add(mesh);
+  s.mesh = mesh;
+  shots.push(s);
+}
+
+function fireBrawler() {
+  const f = brawler.fire;
+  ammo--;
+  volley++;                                                   // one refund at most per shot fired
+  const locked = focusT > 0;                                   // LOCK-IN steadies this one shot
+  if (locked) focusT = 0;
+  const pellets = f.pellets + run.pelletsBonus;
+  const spread = locked ? 0 : f.spread * run.spreadMul;
+  const boost = overdrive > 0 ? 1.6 : 1;
+  for (let i = 0; i < pellets; i++) {
+    const offset = pellets > 1 ? (i / (pellets - 1) - 0.5) * spread : (random() - 0.5) * spread;
+    const a = aim + offset;
+    spawnShot({
+      x: hero.x + Math.sin(a) * 0.2, z: hero.z + Math.cos(a) * 0.2,
+      dx: Math.sin(a), dz: Math.cos(a),
+      speed: f.speed, damage: f.damage * boost * run.damageMul * (locked ? 1.25 : 1),
+      range: f.range * run.rangeMul, size: f.size * run.sizeMul, from: 'player', volley,
+      explosive: f.explosive, lob: f.lob,
+    });
+  }
+  shake = Math.max(shake, 0.05);                            // the gun kicks the frame a little
+  sound(brawler.id === 'pip' ? 720 : brawler.id === 'jolt' ? 520 : 300, 0.06, 'square', brawler.id === 'pip' ? 260 : 180, 0.05);
+  burst(hero.x + Math.sin(aim) * 0.7, hero.z + Math.cos(aim) * 0.7, 3, 'spark');
+}
+
+function explodeAt(x, z, radius, damage, exclude = null) {
+  for (const e of [...enemies]) {
+    if (e === exclude) continue;
+    if ((e.x - x) ** 2 + (e.z - z) ** 2 < (radius + e.radius) ** 2) hurtEnemy(e, damage);
+  }
+  ringFx(x, z, PALETTE.orange, 0.3, radius);
+  noise(0.2, 0.18, 700);
+}
+
+function chainFrom(from, damage, jumps, seen = new Set([from])) {
+  if (jumps <= 0) return;
+  let best = null, bestD = 25;
+  for (const o of enemies) {
+    if (seen.has(o)) continue;
+    const d = (o.x - from.x) ** 2 + (o.z - from.z) ** 2;
+    if (d < bestD) { bestD = d; best = o; }
+  }
+  if (!best) return;
+  seen.add(best);
+  chainFx(from.x, from.z, best.x, best.z);
+  hurtEnemy(best, damage);
+  chainFrom(best, damage * 0.6, jumps - 1, seen);
+}
+
+function hitEnemy(e, s) {
+  let dmg = s.damage;
+  const crit = random() < run.crit;
+  if (crit) dmg *= 2;
+  hurtEnemy(e, dmg, crit);
+  if (!s.refunded && s.volley !== refundedVolley) {          // landing a shot pays for part of the next pip
+    s.refunded = true;
+    refundedVolley = s.volley;
+    addAmmo(refundPerShot());
+  }
+  if (ammo >= 3 && run.overflow) chargeSuper(brawler.charge * 4);
+  if (run.lifesteal > 0) healPlayer(dmg * run.lifesteal);
+  if (s.poison) { e.poisonT = 3; e.poisonDps = Math.max(e.poisonDps, dmg * 0.16); }
+  if (s.frost) e.slowT = 1.5;
+  if (s.explosive) explodeAt(s.x, s.z, 1.7 * run.explodeRadius, dmg * run.explodeDamage * (brawler.explodeMul ?? 1), e);
+  if (s.chain) chainFrom(e, dmg * 0.5, run.chainJumps);
+  if (s.split && !s.child) {
+    const base = Math.atan2(s.dx, s.dz);
+    for (const off of [-0.4, 0.4]) {
+      spawnShot({
+        x: s.x, z: s.z, dx: Math.sin(base + off), dz: Math.cos(base + off),
+        speed: s.speed, damage: s.damage * 0.5, range: 4, size: s.size, from: 'player', volley: s.volley,
+        split: false, boomerang: false, child: true, pierce: run.prism ? 1 : 0,
+      });
+    }
+  }
+}
+
+function updateShots(dt) {
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const s = shots[i];
+
+    if (s.homing) {
+      const target = nearestEnemyTo(s.x, s.z, 9);
+      if (target) {
+        const want = Math.atan2(target.x - s.x, target.z - s.z);
+        const have = Math.atan2(s.dx, s.dz);
+        let diff = want - have;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const turn = clamp(diff, -7 * dt, 7 * dt);
+        s.dx = Math.sin(have + turn);
+        s.dz = Math.cos(have + turn);
+      }
+    }
+    if (s.returning) {
+      const hx = hero.x - s.x, hz = hero.z - s.z;
+      const hd = Math.hypot(hx, hz) || 1;
+      s.dx = hx / hd;
+      s.dz = hz / hd;
+      if (hd < 0.7) { scene.remove(s.mesh); shots.splice(i, 1); continue; }
+    }
+
+    const step = s.speed * dt;
+    s.x += s.dx * step;
+    s.z += s.dz * step;
+    s.left -= step;
+    s.mesh.position.set(s.x, 0.45, s.z);
+    if (s.lob) {                                             // a lobbed pod arcs, then drops
+      const t = clamp(1 - Math.max(0, s.left) / s.maxLeft, 0, 1);
+      s.mesh.position.y = 0.45 + Math.sin(t * Math.PI) * 1.15;
+    }
+
+    let dead = false;
+    if (s.boomerang && !s.returning && s.left <= 0) {
+      s.returning = true;
+      s.left = 40;
+      s.hitSet.clear();
+    } else if (s.left <= 0) {
+      dead = true;
+      if (s.lob && s.explosive && s.from === 'player') {     // a pod that lands short still bursts
+        explodeAt(s.x, s.z, 1.7 * run.explodeRadius, s.damage * run.explodeDamage * (brawler.explodeMul ?? 1));
+      }
+    }
+
+    if (!dead && pointInWalls(s.x, s.z, s.size * 0.6)) {
+      if (s.ricochet > 0) {
+        s.ricochet--;
+        let flipX = false, flipZ = false, bestPen = Infinity;
+        for (const w of WALLS) {
+          const px = w.w / 2 + s.size - Math.abs(s.x - w.x);
+          const pz = w.d / 2 + s.size - Math.abs(s.z - w.z);
+          if (px <= 0 || pz <= 0) continue;
+          if (px < pz && px < bestPen) { bestPen = px; flipX = true; flipZ = false; }
+          else if (pz < bestPen) { bestPen = pz; flipX = false; flipZ = true; }
+        }
+        if (flipX) s.dx = -s.dx;
+        if (flipZ) s.dz = -s.dz;
+        s.x += s.dx * 0.2;
+        s.z += s.dz * 0.2;
+        sound(500, 0.04, 'triangle', 700, 0.03);
+      } else {
+        dead = true;
+        burst(s.x, s.z, 3, 'ghost');
+      }
+    }
+
+    if (!dead && s.from === 'player') {
+      for (const e of enemies) {
+        if (s.hitSet.has(e)) continue;
+        const rr = e.radius + s.size;
+        if ((e.x - s.x) ** 2 + (e.z - s.z) ** 2 < rr * rr) {
+          hitEnemy(e, s);
+          if (s.pierce > 0) { s.pierce--; s.hitSet.add(e); }
+          else dead = true;
+          break;
+        }
+      }
+    } else if (!dead) {
+      const rr = hero.radius + s.size;
+      if ((hero.x - s.x) ** 2 + (hero.z - s.z) ** 2 < rr * rr) {
+        hurtPlayer(s.damage);
+        if (s.vine) {
+          rootT = 1.2;
+          rootRing.visible = true;
+          burst(hero.x, hero.z, 8, 'heal');
+        }
+        dead = true;
+      }
+    }
+
+    if (dead) {
+      scene.remove(s.mesh);
+      shots.splice(i, 1);
+    }
+    if (state !== 'playing') return;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bombs
+// ---------------------------------------------------------------------------
+function throwBomb(x, z, tx, tz, damage, friendly = false) {
+  const mesh = new THREE.Mesh(geo.bullet, bombMat);
+  mesh.scale.setScalar(0.2);
+  mesh.position.set(x, 0.6, z);
+  scene.add(mesh);
+  const ring = flat(new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 24), new THREE.MeshBasicMaterial({ color: friendly ? PALETTE.orange : PALETTE.red, transparent: true, opacity: 0.3, side: THREE.DoubleSide })));
+  ring.position.set(tx, 0.04, tz);
+  ring.scale.setScalar(0.4);
+  scene.add(ring);
+  bombs.push({ x, z, tx, tz, t: 0.9, radius: 1.7, damage, mesh, ring, friendly });
+}
+
+function updateBombs(dt) {
+  for (let i = bombs.length - 1; i >= 0; i--) {
+    const b = bombs[i];
+    b.t -= dt;
+    const k = 1 - Math.max(0, b.t) / 0.9;
+    b.mesh.position.set(b.x + (b.tx - b.x) * k, 0.6 + Math.sin(k * Math.PI) * 1.2, b.z + (b.tz - b.z) * k);
+    b.ring.scale.setScalar(0.4 + k * b.radius);
+    b.ring.material.opacity = 0.25 + k * 0.5;
+    if (b.t <= 0) {
+      scene.remove(b.mesh);
+      scene.remove(b.ring);
+      b.ring.material.dispose();
+      bombs.splice(i, 1);
+      if (b.friendly) {                                       // your own ordnance lands on bots
+        for (const e of [...enemies]) {
+          if (Math.hypot(e.x - b.tx, e.z - b.tz) < b.radius + e.radius) hurtEnemy(e, b.damage);
+        }
+      } else if (Math.hypot(hero.x - b.tx, hero.z - b.tz) < b.radius + hero.radius) hurtPlayer(b.damage);
+      burst(b.tx, b.tz, 16, b.friendly ? 'kill' : 'hurt');
+      ringFx(b.tx, b.tz, b.friendly ? PALETTE.orange : PALETTE.red, 0.3, b.radius);
+      noise(0.35, 0.3, 400);
+      shake = 0.4;
+      if (state !== 'playing') return;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Damage
+// ---------------------------------------------------------------------------
+// Supers charge slowly on purpose: they are the big payoff, not a filler.
+function chargeSuper(n) {
+  superCharge = Math.min(1, superCharge + n * run.superRateMul);
+}
+
+function hurtEnemy(e, amount, crit = false) {
+  if (e.hp <= 0) return;
+  const mul = e.bracing ? 0.2 : 1;
+  e.hp -= amount * mul;
+  e.flash = 0.14;
+  chargeSuper(brawler.charge);
+  burst(e.x, e.z, crit ? 9 : 5, crit ? 'kill' : 'spark');
+  if (crit) { ringFx(e.x, e.z, PALETTE.yellow, 0.22, 1.7); shake = Math.max(shake, 0.1); }
+  noise(0.05, 0.07, 1500);
+  if (e.hp <= 0) killEnemy(e);
+}
+
+function killEnemy(e) {
+  const at = enemies.indexOf(e);
+  if (at < 0) return;
+  enemies.splice(at, 1);
+  scene.remove(e.mesh);
+  burst(e.x, e.z, e.type === 'boss' ? 40 : e.elite ? 20 : e.type === 'brute' ? 26 : 12, 'kill');
+  const big = e.elite || e.type === 'brute' || e.type === 'boss';
+  ringFx(e.x, e.z, ENEMY_TYPES[e.type].color, big ? 0.45 : 0.3, big ? 4 : 2.4);
+  shake = Math.max(shake, e.type === 'boss' ? 0.75 : big ? 0.35 : 0.12);
+  if (e.type === 'boss') screenFlash('var(--red)', 0.4, 380);
+  sound(e.type === 'boss' ? 70 : e.type === 'brute' ? 90 : 200, 0.28, 'sawtooth', 50, 0.1);
+  kills++;
+  combo = comboT > 0 ? Math.min(combo + 1, 9) : 1;
+  comboT = 2.6;
+  score += 100 * combo;
+  if (combo > 1) sound(420 + combo * 55, 0.07, 'triangle', 640 + combo * 70, 0.05);   // the tempo keeps rising
+  chargeSuper(0.015);
+  if (run.killHeal) healPlayer(run.killHeal);
+  gainAmmo(run.killAmmo);                                     // a takedown refills a pip on the spot
+  if (run.deathBlast) {                                       // AFTERSHOCK: the garden flinches
+    for (const o of enemies) {
+      const d = Math.hypot(o.x - e.x, o.z - e.z);
+      if (d >= 5) continue;
+      const ux = (o.x - e.x) / (d || 1), uz = (o.z - e.z) / (d || 1);
+      o.x += ux * 2;
+      o.z += uz * 2;
+      o.slowT = Math.max(o.slowT, 0.8);
+    }
+    ringFx(e.x, e.z, PALETTE.yellow, 0.3, 4.4);
+    shake = Math.max(shake, 0.2);
+  }
+  if (e.type === 'splitter') {
+    for (const off of [-0.7, 0.7]) spawnEnemy('mite', e.x + off, e.z + off * 0.5);
+  }
+  if (e.elite || e.type === 'brute' || e.type === 'boss') dropChest(e.x, e.z, e.type === 'boss' ? 2 : 1);
+}
+
+function healPlayer(amount) {
+  hero.hp = Math.min(maxHp(), hero.hp + amount);
+}
+
+function hurtPlayer(amount) {
+  if (hero.hp <= 0) return;
+  if (riposteT > 0) {                                       // RIPOSTE: the hit never lands, claws answer
+    riposteT = 0;
+    for (const e of [...enemies]) {
+      const d = Math.hypot(e.x - hero.x, e.z - hero.z);
+      if (d > 2.8) continue;
+      hurtEnemy(e, 420 * run.damageMul);
+      const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
+      e.x += ux * 1.2;
+      e.z += uz * 1.2;
+    }
+    healPlayer(maxHp() * 0.04);
+    ringFx(hero.x, hero.z, brawler.color, 0.35, 3);
+    burst(hero.x, hero.z, 14, 'spark');
+    sound(520, 0.12, 'triangle', 900, 0.08);
+    shake = Math.max(shake, 0.25);
+    return;
+  }
+  if (shieldT > 0) amount *= 0.45;                          // Bloom shrugs off the worst of it
+  hero.hp -= amount;
+  sinceHit = 0;
+  shake = Math.max(shake, 0.5);
+  screenFlash('var(--red)', 0.3, 340);
+  noise(0.2, 0.2, 350);
+  sound(120, 0.15, 'sine', 60, 0.1);
+  burst(hero.x, hero.z, 8, 'hurt');
+  if (hero.hp <= 0) {
+    hero.hp = 0;
+    burst(hero.x, hero.z, 30, 'kill');
+    noise(0.6, 0.35, 250);
+    endRound(false, { title: 'KNOCKED OUT', detail: `Wave ${wave} · ${kills} takedown${kills === 1 ? '' : 's'} · ${formatScore(score)} pts` });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Supers
+// ---------------------------------------------------------------------------
+function castSuper() {
+  superCharge = 0;
+  superReadyPrev = false;
+  shake = Math.max(shake, 0.9);
+  fovPunch = 9;                                             // the camera leans in for the payoff
+  screenFlash('var(--accent)', 0.32, 300);
+  sound(160, 0.5, 'sawtooth', 950, 0.16);
+  noise(0.3, 0.22, 900);
+  if (brawler.id === 'grizz') {
+    ringFx(hero.x, hero.z, brawler.color, 0.5, 6.4);
+    ringFx(hero.x, hero.z, PALETTE.foreground, 0.3, 4.2);
+    for (const e of [...enemies]) {
+      const d = Math.hypot(e.x - hero.x, e.z - hero.z);
+      if (d < 6.5 && !lineHitsWall(hero.x, hero.z, e.x, e.z)) {
+        hurtEnemy(e, 1500 * run.damageMul);
+        const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
+        e.x += ux * 3.6;
+        e.z += uz * 3.6;
+        e.slowT = Math.max(e.slowT, 1.6);                    // nothing walks out of this at full speed
+      }
+    }
+    noise(0.4, 0.3, 500);
+  } else if (brawler.id === 'pip') {
+    const len = 20;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, len), new THREE.MeshBasicMaterial({ color: brawler.color, transparent: true, opacity: 0.85 }));
+    beam.position.set(hero.x + Math.sin(aim) * len / 2, 0.55, hero.z + Math.cos(aim) * len / 2);
+    beam.rotation.y = aim;
+    addEffect(beam, 0.3);
+    for (const e of [...enemies]) {
+      const px = e.x - hero.x, pz = e.z - hero.z;
+      const t = px * Math.sin(aim) + pz * Math.cos(aim);
+      if (t < 0 || t > len) continue;
+      const perp = Math.abs(px * Math.cos(aim) - pz * Math.sin(aim));
+      if (perp < 1.5 + e.radius && !lineHitsWall(hero.x, hero.z, e.x, e.z)) {
+        hurtEnemy(e, 3200 * run.damageMul);
+        const ux = Math.sin(aim), uz = Math.cos(aim);
+        e.x += ux * 1.6; e.z += uz * 1.6;
+      }
+    }
+    noise(0.3, 0.25, 2000);
+    sound(800, 0.3, 'square', 120, 0.12);
+  } else if (brawler.id === 'cinder') {
+    // METEOR FALL: five pods, one per bot, all landing at once
+    const rain = enemies.length ? [...enemies].sort(() => random() - 0.5).slice(0, 5) : [];
+    if (!rain.length) rain.push({ x: hero.x + Math.sin(aim) * 5, z: hero.z + Math.cos(aim) * 5 });
+    ringFx(hero.x, hero.z, brawler.color, 0.5, 4);
+    for (const e of rain) throwBomb(hero.x, hero.z, e.x, e.z, 1300 * run.damageMul, true);
+    noise(0.45, 0.3, 500);
+    sound(180, 0.35, 'sawtooth', 60, 0.12);
+  } else if (brawler.id === 'thorn') {
+    // BULL RUSH: tear through everything in a line and stop at the far hedge
+    const ux = Math.sin(aim), uz = Math.cos(aim);
+    let reach = 8;
+    for (let d = 1; d <= 8; d += 0.4) {
+      if (pointInWalls(hero.x + ux * d, hero.z + uz * d, hero.radius)) { reach = Math.max(1, d - 0.8); break; }
+    }
+    const ox = hero.x, oz = hero.z;
+    hero.x += ux * reach;
+    hero.z += uz * reach;
+    clampArena(hero);
+    for (const e of [...enemies]) {
+      const px = e.x - ox, pz = e.z - oz;
+      const t = px * ux + pz * uz;
+      if (t < -1 || t > reach + 1.5) continue;
+      if (Math.abs(px * uz - pz * ux) < 1.7 + e.radius) {
+        hurtEnemy(e, 1700 * run.damageMul);
+        e.x += ux * 2.2;
+        e.z += uz * 2.2;
+        e.slowT = Math.max(e.slowT, 1);
+      }
+    }
+    for (let i = 0; i <= 12; i++) burst(ox + ux * reach * i / 12, oz + uz * reach * i / 12, 3, 'spark');
+    shake = Math.max(shake, 1.1);
+    noise(0.35, 0.28, 450);
+  } else if (brawler.id === 'moss') {
+    // BLOOM: mend yourself, shrug off the next few hits, shove the garden back
+    healPlayer(maxHp() * 0.45);
+    shieldT = 3;
+    ringFx(hero.x, hero.z, PALETTE.green, 0.6, 7);
+    ringFx(hero.x, hero.z, PALETTE.cyan, 0.4, 4.4);
+    for (const e of [...enemies]) {
+      const d = Math.hypot(e.x - hero.x, e.z - hero.z);
+      if (d < 7) {
+        const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
+        e.x += ux * 2.6;
+        e.z += uz * 2.6;
+        e.slowT = Math.max(e.slowT, 2.5);
+      }
+    }
+    burst(hero.x, hero.z, 30, 'heal');
+    sound(660, 0.45, 'triangle', 1320, 0.12);
+    noise(0.3, 0.2, 700);
+  } else {
+    overdrive = 6.5;
+    ringFx(hero.x, hero.z, brawler.color, 0.5, 3.2);
+    ringFx(hero.x, hero.z, PALETTE.foreground, 0.35, 1.8);
+    sound(500, 0.4, 'square', 1000, 0.12);
+  }
+}
+
+// GRIZZ's hidden tech: slap the barrel shut (F). Every pellet still in the air comes back out
+// faster and meaner, and your boots get under you for half a second. Nothing on the HUD about it.
+function deflectShots() {
+  deflectCd = 3.5;
+  parryT = 0.5;
+  let boosted = 0;
+  for (const s of shots) {
+    if (s.from !== 'player') continue;
+    s.speed *= 2.2;
+    s.damage *= 1.7;
+    s.left *= 1.6;
+    s.size *= 1.35;
+    s.mesh.scale.set(s.size, s.size * 0.5, s.size);
+    boosted++;
+  }
+  ringFx(hero.x, hero.z, PALETTE.yellow, 0.3, 3.6, 0.5);
+  ringFx(hero.x, hero.z, PALETTE.foreground, 0.2, 2.2, 0.5);
+  burst(hero.x + Math.sin(aim) * 0.7, hero.z + Math.cos(aim) * 0.7, boosted ? 12 : 5, 'spark');
+  sound(1500, 0.1, 'square', 340, 0.11);
+  noise(0.14, 0.16, 800);
+  shake = Math.max(shake, 0.22);
+}
+
+// PIP's hidden tech: LOCK-IN (F). Hold an angle, steady the rail, and the next shot flies dead straight.
+function lockIn() {
+  focusCd = 7;
+  focusT = 0.9;
+  ringFx(hero.x, hero.z, brawler.color, 0.25, 1.8);
+  sound(880, 0.08, 'sine', 1320, 0.05);
+}
+
+// THORN's hidden tech: RIPOSTE (F). A breath of a stance that turns the next hit into a claw answer.
+function riposte() {
+  riposteCd = 7;
+  riposteT = 0.4;
+  ringFx(hero.x, hero.z, brawler.color, 0.25, 2.4);
+  sound(300, 0.08, 'square', 500, 0.05);
+}
+
+// CINDER's hidden tech: POP (F). Every pod in the air bursts where it is, not where it lands.
+function popPods() {
+  popCd = 7;
+  let popped = 0;
+  for (const s of [...shots]) {
+    if (s.from !== 'player' || !s.explosive) continue;
+    const at = shots.indexOf(s);
+    if (at >= 0) shots.splice(at, 1);
+    scene.remove(s.mesh);
+    explodeAt(s.x, s.z, 1.3 * run.explodeRadius, s.damage * 0.6 * run.explodeDamage * (brawler.explodeMul ?? 1));
+    burst(s.x, s.z, 6, 'spark');
+    popped++;
+  }
+  if (!popped) ringFx(hero.x, hero.z, brawler.color, 0.2, 1.4);   // a whiff still shows the tech fired
+  sound(200, 0.1, 'square', 90, 0.07);
+}
+
+// ---------------------------------------------------------------------------
+// Spawning and waves
+// ---------------------------------------------------------------------------
+function spawnEnemy(type, atX, atZ) {
+  const def = ENEMY_TYPES[type];
+  const hpScale = 1 + (wave - 1) * 0.1;
+  const dmgScale = 1 + (wave - 1) * 0.06;
+  const elite = type !== 'boss' && type !== 'mite' && wave >= 3 && random() < Math.min(0.22, 0.06 + wave * 0.006);
+
+  let x = atX, z = atZ;
+  if (x === undefined) {
+    let spawn = SPAWNS[Math.floor(random() * SPAWNS.length)];
+    if (Math.hypot(spawn[0] - hero.x, spawn[1] - hero.z) < 7) {
+      spawn = SPAWNS.reduce((best, p) => (Math.hypot(p[0] - hero.x, p[1] - hero.z) > Math.hypot(best[0] - hero.x, best[1] - hero.z) ? p : best), SPAWNS[0]);
+    }
+    [x, z] = spawn;
+  }
+
+  const hp = def.hp * hpScale * (elite ? 2.2 : 1);
+  const mesh = makeEnemyMesh(type, elite);
+  mesh.position.set(x, 0, z);
+  scene.add(mesh);
+  ringFx(x, z, def.color, 0.35, 2.2, 0.1);                  // it arrives with a mark on the ground
+  if (type === 'boss') {                                     // and the screen knows about it
+    ringFx(x, z, PALETTE.red, 0.8, 7);
+    screenFlash('var(--red)', 0.35, 420);
+    shake = Math.max(shake, 0.9);
+    noise(0.5, 0.35, 260);
+  }
+
+  enemies.push({
+    type, elite, x, z, radius: def.radius * (elite ? 1.12 : 1), mesh,
+    hp, maxHp: hp,
+    speed: def.speed * (1 + (wave - 1) * 0.015) * (elite ? 1.15 : 1) * 1.08,
+    damage: (def.touch ?? 0) * dmgScale * (elite ? 1.3 : 1),
+    rangedDamage: (def.ranged?.damage ?? 0) * dmgScale,
+    touchT: 0.6, shotT: 1 + random(), flash: 0, slowT: 0, poisonT: 0, poisonDps: 0,
+    avoid: 0, avoidT: 0, braceT: 2, bracing: false, dashT: 0, dashCd: 1.5, windT: 0,
+    stunT: 0, chargeT: 0, slamT: 0, slamCd: 3, summonT: 6, burstLeft: 0, burstT: 0,
+    auraT: 2, aimY: 0,
+  });
+  burst(x, z, 8, 'ghost');
+  sound(140, 0.18, 'sine', 70, 0.07);
+}
+
+function waveComposition(w) {
+  const list = [];
+  const grunts = Math.min(9, 2 + Math.floor(w * 0.8));
+  for (let i = 0; i < grunts; i++) list.push('grunt');
+  for (const [type, at] of Object.entries(WAVE_UNLOCKS)) {
+    if (w < at) continue;
+    const count = Math.min(3, 1 + Math.floor((w - at) / 5));
+    for (let i = 0; i < count; i++) list.push(type);
+  }
+  const cap = Math.min(15, 5 + w);
+  while (list.length > cap) list.splice(Math.floor(random() * list.length), 1);
+  if (w % 5 === 0) list.push('boss');
+  return shuffle(list);
+}
+
+function nextWave() {
+  wave++;
+  clearShown = false;
+  $('wave').textContent = `WAVE ${wave}`;
+  const boss = wave % 5 === 0;
+  banner(boss ? `WAVE ${wave} · BOSS` : `WAVE ${wave}`);
+  spawnQueue = waveComposition(wave).map((type, i) => ({ type, delay: 0.1 + i * 0.3 }));
+  if (boss) {
+    sound(147, 0.5, 'sawtooth', 147, 0.1);
+    sound(196, 0.5, 'sawtooth', 196, 0.08);
+  } else {
+    sound(392, 0.25, 'triangle', 392, 0.07);
+    sound(494, 0.25, 'triangle', 494, 0.06);
+    sound(587, 0.3, 'triangle', 587, 0.05);
+  }
+}
+
+function updateWaves(dt) {
+  if (spawnQueue.length) {
+    spawnQueue[0].delay -= dt;
+    if (spawnQueue[0].delay <= 0) spawnEnemy(spawnQueue.shift().type);
+  }
+  if (!enemies.length && !spawnQueue.length) {
+    if (!clearShown) {                                        // the garden is quiet — say so
+      clearShown = true;
+      if (wave >= WIN_WAVE) {
+        endRound(true, { title: 'GARDEN HELD', detail: `Wave ${wave} · ${kills} takedowns · ${formatScore(score)} pts` });
+        return;
+      }
+      if (wave > 0) { banner(`WAVE ${wave} CLEAR`); sound(520, 0.18, 'triangle', 780, 0.08); }
+    }
+    waveBreak -= dt;
+    if (waveBreak <= 0) { nextWave(); waveBreak = 1.7; }
+  } else {
+    waveBreak = 1.7;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Enemies
+// ---------------------------------------------------------------------------
+function updateEnemies(dt) {
+  const heroHidden = bushAt(hero.x, hero.z);
+
+  for (const e of enemies) {
+    const def = ENEMY_TYPES[e.type];
+    const dx = hero.x - e.x, dz = hero.z - e.z;
+    const dist = Math.hypot(dx, dz) || 0.001;
+    const ux = dx / dist, uz = dz / dist;
+    if (e.slowT > 0) e.slowT -= dt;
+    const speed = e.speed * (e.slowT > 0 ? 0.55 : 1);
+    let mvx = ux, mvz = uz, moveAmt = 1;
+
+    switch (e.type) {
+      case 'spitter': {
+        const canSee = !heroHidden && dist < def.ranged.range && !lineHitsWall(e.x, e.z, hero.x, hero.z);
+        e.shotT -= dt;
+        if (canSee && e.shotT <= 0) {
+          e.shotT = def.ranged.cooldown;
+          enemyShot(e, ux, uz, { damage: e.rangedDamage, speed: def.ranged.speed, size: def.ranged.size });
+        }
+        moveAmt = dist < 3.4 ? -0.7 : canSee && dist < 6.2 ? 0 : 1;
+        break;
+      }
+      case 'bomber': {
+        const canSee = !heroHidden && dist < 9 && !lineHitsWall(e.x, e.z, hero.x, hero.z);
+        e.shotT -= dt;
+        if (canSee && e.shotT <= 0) {
+          e.shotT = 2.9;
+          throwBomb(e.x, e.z, hero.x, hero.z, e.damage * 1.6);
+        }
+        moveAmt = dist < 4 ? -0.8 : canSee && dist < 7 ? 0 : 1;
+        break;
+      }
+      case 'stinger': {
+        if (e.chargeT > 0) {
+          e.chargeT -= dt;
+          moveAmt = 0;
+          if (e.chargeT <= 0) {
+            e.mesh.userData.beam.visible = false;
+            spawnShot({ x: e.x + e.lockX * 0.6, z: e.z + e.lockZ * 0.6, dx: e.lockX, dz: e.lockZ, speed: 30, damage: e.rangedDamage * 1.4, range: 16, size: 0.14, from: 'enemy' });
+            sound(900, 0.12, 'square', 300, 0.06);
+            e.shotT = 2.6;
+          }
+        } else {
+          e.shotT -= dt;
+          const canSee = !heroHidden && dist < 11 && !lineHitsWall(e.x, e.z, hero.x, hero.z);
+          if (canSee && e.shotT <= 0) {
+            e.chargeT = 0.7;
+            e.lockX = ux;
+            e.lockZ = uz;
+            const beam = e.mesh.userData.beam;
+            beam.visible = true;
+            beam.rotation.y = Math.atan2(ux, uz);
+            beam.position.set(ux * 8, 0.5, uz * 8);
+            sound(1200, 0.5, 'sine', 1600, 0.03);
+          }
+          moveAmt = dist < 5 ? -0.6 : dist > 9 ? 1 : 0;
+        }
+        break;
+      }
+      case 'shielder': {
+        e.braceT -= dt;
+        if (e.braceT <= 0) {
+          e.bracing = !e.bracing;
+          e.braceT = e.bracing ? 1.8 : 2.2;
+          e.mesh.userData.shield.visible = e.bracing;
+        }
+        moveAmt = e.bracing ? 0.15 : 1;
+        break;
+      }
+      case 'pollener': {
+        e.auraT -= dt;
+        if (e.auraT <= 0) {
+          e.auraT = 2.6;
+          for (const o of enemies) {
+            if (o === e) continue;
+            if ((o.x - e.x) ** 2 + (o.z - e.z) ** 2 < 16) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.12);
+          }
+          ringFx(e.x, e.z, PALETTE.green, 0.4, 4, 0.1);
+        }
+        moveAmt = dist < 5 ? -0.6 : dist > 8 ? 1 : 0;
+        break;
+      }
+      case 'sprinter': {
+        if (e.stunT > 0) { e.stunT -= dt; moveAmt = 0; }
+        else if (e.dashT > 0) {
+          e.dashT -= dt;
+          mvx = e.dashX; mvz = e.dashZ; moveAmt = 3.2;
+          if (e.dashT <= 0) e.stunT = 0.7;
+        } else if (e.windT > 0) {
+          e.windT -= dt;
+          moveAmt = 0;
+          if (e.windT <= 0) { e.dashT = 0.32; e.dashX = ux; e.dashZ = uz; sound(300, 0.2, 'sawtooth', 700, 0.05); }
+        } else {
+          e.dashCd -= dt;
+          if (dist < 8 && e.dashCd <= 0) { e.windT = 0.4; e.dashCd = 2.6; }
+        }
+        break;
+      }
+      case 'ram': {
+        if (e.stunT > 0) { e.stunT -= dt; moveAmt = 0; }
+        else if (e.dashT > 0) {
+          e.dashT -= dt;
+          mvx = e.dashX; mvz = e.dashZ; moveAmt = 4.5;
+        } else if (e.windT > 0) {
+          e.windT -= dt;
+          moveAmt = 0;
+          if (e.windT <= 0) { e.dashT = 0.7; e.dashX = ux; e.dashZ = uz; noise(0.3, 0.2, 500); }
+        } else {
+          e.dashCd -= dt;
+          if (dist < 7 && e.dashCd <= 0) { e.windT = 0.6; e.dashCd = 3.4; }
+        }
+        break;
+      }
+      case 'turret': {
+        moveAmt = 0;
+        const canSee = !heroHidden && dist < 10 && !lineHitsWall(e.x, e.z, hero.x, hero.z);
+        e.aimY = Math.atan2(ux, uz);
+        if (e.burstLeft > 0) {
+          e.burstT -= dt;
+          if (e.burstT <= 0) { e.burstT = 0.16; e.burstLeft--; enemyShot(e, ux, uz, { damage: 160, speed: 9, size: 0.13 }); }
+        } else {
+          e.shotT -= dt;
+          if (canSee && e.shotT <= 0) { e.shotT = 2.4; e.burstLeft = 3; e.burstT = 0; }
+        }
+        break;
+      }
+      case 'vinelash': {
+        const canSee = !heroHidden && dist < 8 && !lineHitsWall(e.x, e.z, hero.x, hero.z);
+        e.shotT -= dt;
+        if (canSee && e.shotT <= 0) {
+          e.shotT = 3;
+          spawnShot({ x: e.x, z: e.z, dx: ux, dz: uz, speed: 6, damage: e.rangedDamage, range: 10, size: 0.2, from: 'enemy', vine: true });
+          sound(220, 0.2, 'sine', 110, 0.05);
+        }
+        moveAmt = dist < 5 ? -0.5 : dist > 7 ? 1 : 0;
+        break;
+      }
+      case 'boss': {
+        const rage = e.hp / e.maxHp < 0.4;                   // below 40% the Warden stops holding back
+        if (rage && !e.raged) {
+          e.raged = true;
+          e.speed *= 1.45;
+          ringFx(e.x, e.z, PALETTE.yellow, 0.6, 6);
+          banner('THE WARDEN ENRAGES');
+          noise(0.6, 0.4, 300);
+          sound(90, 0.6, 'sawtooth', 60, 0.14);
+          shake = Math.max(shake, 0.8);
+        }
+        e.slamCd -= dt;
+        e.summonT -= dt;
+        if (e.slamT > 0) {
+          e.slamT -= dt;
+          moveAmt = 0;
+          if (e.slamT <= 0) {
+            if (dist < 4.2) hurtPlayer(e.damage * 1.2);
+            burst(e.x, e.z, 30, 'hurt');
+            noise(0.5, 0.35, 300);
+            shake = 0.6;
+          }
+        } else if (e.slamCd <= 0 && dist < (rage ? 5.5 : 4.5)) {
+          e.slamT = 0.85;
+          e.slamCd = rage ? 2.3 : 4;
+          ringFx(e.x, e.z, PALETTE.red, 0.85, 3.6);
+          sound(200, 0.4, 'sawtooth', 80, 0.1);
+        }
+        if (e.summonT <= 0) {
+          e.summonT = rage ? 4.5 : 7;
+          spawnEnemy('mite', e.x + 1.4, e.z + 1.4);
+          spawnEnemy('mite', e.x - 1.4, e.z - 1.4);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+
+    const ox = e.x, oz = e.z;
+    e.x += mvx * speed * moveAmt * dt;
+    e.z += mvz * speed * moveAmt * dt;
+    if (e.type !== 'wisp') collideCircle(e);
+    clampArena(e);
+
+    if (e.type === 'ram' && e.dashT > 0) {
+      const wanted = speed * moveAmt * dt;
+      if (Math.hypot(e.x - ox, e.z - oz) < wanted * 0.4) { e.dashT = 0; e.stunT = 0.9; shake = 0.25; noise(0.25, 0.2, 400); }
+    }
+    if (moveAmt === 1 && e.dashT <= 0 && e.avoidT <= 0 && Math.hypot(e.x - ox, e.z - oz) < speed * dt * 0.2) {
+      e.avoid = e.avoid ? -e.avoid : (random() < 0.5 ? 1 : -1);
+      e.avoidT = 0.5;
+    }
+    if (e.avoidT > 0) {
+      e.avoidT -= dt;
+      if (e.dashT <= 0 && moveAmt > 0) {
+        e.x += -uz * e.avoid * speed * 0.8 * dt;
+        e.z += ux * e.avoid * speed * 0.8 * dt;
+        if (e.type !== 'wisp') collideCircle(e);
+        clampArena(e);
+      }
+    }
+
+    e.touchT -= dt;
+    if (dist < e.radius + hero.radius + 0.12 && e.touchT <= 0 && e.damage > 0) {
+      e.touchT = 0.9;
+      hurtPlayer(e.dashT > 0 ? e.damage * 1.6 : e.damage);
+      if (state !== 'playing') return;
+    }
+  }
+
+  // keep bots apart from each other...
+  for (let i = 0; i < enemies.length; i++) {
+    const a = enemies[i];
+    for (let j = i + 1; j < enemies.length; j++) {
+      const b = enemies[j];
+      let dx = b.x - a.x, dz = b.z - a.z;
+      const min = a.radius + b.radius;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 0.0001 && d2 < min * min) {
+        const d = Math.sqrt(d2), push = (min - d) / 2;
+        dx /= d; dz /= d;
+        a.x -= dx * push; a.z -= dz * push;
+        b.x += dx * push; b.z += dz * push;
+      }
+    }
+  }
+  // ...and out of the brawler
+  for (const e of enemies) {
+    const dx = e.x - hero.x, dz = e.z - hero.z;
+    const d = Math.hypot(dx, dz), min = e.radius + hero.radius;
+    if (d > 0.0001 && d < min) { e.x = hero.x + dx / d * min; e.z = hero.z + dz / d * min; }
+    if (e.type !== 'wisp') collideCircle(e);
+    clampArena(e);
+  }
+
+  // poison ticks last, so a death can't skip the next bot in the list
+  for (const e of [...enemies]) {
+    if (e.poisonT <= 0) continue;
+    e.poisonT -= dt;
+    e.hp -= e.poisonDps * dt;
+    if (e.hp <= 0) killEnemy(e);
+  }
+}
+
+function enemyShot(e, ux, uz, spec) {
+  spawnShot({
+    x: e.x + ux * e.radius, z: e.z + uz * e.radius, dx: ux, dz: uz,
+    speed: spec.speed, damage: spec.damage ?? e.rangedDamage, range: 12,
+    size: spec.size ?? 0.15, from: 'enemy',
+  });
+  sound(160, 0.14, 'sawtooth', 80, 0.05);
+}
+
+// ---------------------------------------------------------------------------
+// Chest pickups
+// ---------------------------------------------------------------------------
+function updateChests(dt) {
+  for (let i = chests.length - 1; i >= 0; i--) {
+    const c = chests[i];
+    c.t += dt;
+    const dx = hero.x - c.x, dz = hero.z - c.z;
+    const d = Math.hypot(dx, dz) || 0.001;
+    if (d < 4.5 * run.pickupRange) {
+      c.x += dx / d * 6.5 * dt;
+      c.z += dz / d * 6.5 * dt;
+    }
+    c.mesh.position.set(c.x, 0.08 + Math.sin(c.t * 3) * 0.06, c.z);
+    c.mesh.rotation.y += dt * 1.6;
+    if (d < 0.85) {
+      scene.remove(c.mesh);
+      chests.splice(i, 1);
+      burst(hero.x, hero.z, 12, 'heal');
+      sound(880, 0.12, 'triangle', 1320, 0.08);
+      openCards();
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Round lifecycle
+// ---------------------------------------------------------------------------
+function resized() {
+  // Nearly top-down: a flat 2D arena, with just enough tilt to give walls and bots a little depth.
+  fitCamera(ARENA_X * 2 + 3, ARENA_Z * 2 + 3, { tilt: 1.32, target: [0, 0, 0], margin: 0.97 });
+}
+
+function reset() {
+  brawler = BRAWLERS[brawlerIndex];
+  run = newRun();
+
+  for (const e of enemies) scene.remove(e.mesh);
+  enemies = [];
+  for (const s of shots) scene.remove(s.mesh);
+  shots = [];
+  for (const b of bombs) { scene.remove(b.mesh); scene.remove(b.ring); b.ring.material.dispose(); }
+  bombs = [];
+  for (const c of chests) scene.remove(c.mesh);
+  chests = [];
+  for (const m of effects) { scene.remove(m); m.material.dispose(); m.geometry.dispose(); }
+  effects = [];
+  for (const p of particlePool) { p.life = 0; p.mesh.visible = false; }
+  spawnQueue = [];
+
+  wave = 0;
+  waveBreak = 0.6;
+  clearShown = false;
+  kills = 0;
+  score = 0;
+  combo = 0;
+  comboT = 0;
+  superCharge = 0;
+  ammo = 3;
+  ammoFill = 0;
+  volley = 0;
+  refundedVolley = -1;
+  shotT = 0;
+  sinceHit = 99;
+  overdrive = 0;
+  parryT = 0;
+  deflectCd = 0;
+  focusT = 0;
+  focusCd = 0;
+  riposteT = 0;
+  riposteCd = 0;
+  popCd = 0;
+  fovPunch = 0;
+  superReadyPrev = false;
+  rootT = 0;
+  facing = Math.PI;
+  aim = Math.PI;
+  hero = { x: 0, z: 4.6, hp: maxHp(), radius: brawler.radius };
+
+  cardsOpen = false;
+  cardChoices = [];
+  $('cards').classList.remove('show');
+  $('perks').innerHTML = '';
+  $('pausePerks').textContent = '';
+
+  paintPlayer();
+  playerGroup.position.set(hero.x, 0, hero.z);
+  playerGunPivot.rotation.y = aim;
+  rootRing.visible = false;
+  bloomRing.visible = false;
+  shieldT = 0;
+  $('brawlerName').textContent = `${brawler.name} · ${brawler.superName}`;
+  $('wave').textContent = 'WAVE 1';
+
+  dropChest(6.5, 6.4, 1);   // a starter chest, a short walk from the spawn
+}
+
+// ---------------------------------------------------------------------------
+// Ammo: you reload by hitting things, never by waiting
+// ---------------------------------------------------------------------------
+const AMMO_DRY = 2;             // seconds for one pip to creep back once you are completely dry
+const AMMO_EMPTY_TIME = 9;      // seconds of perfectly accurate fire before the magazine runs dry
+
+// What a single landed shot gives back. Tuned so each brawler empties after about AMMO_EMPTY_TIME
+// seconds of shots that all connect, then softened by Deep Pockets so you burn ammo more slowly.
+function refundPerShot() {
+  const base = clamp(1 - (3 * brawler.fire.cooldown) / AMMO_EMPTY_TIME, 0.2, 0.95);
+  return 1 - (1 - base) * run.drainMul;
+}
+
+function flashPip(i) {
+  const el = ammoPips[i];
+  if (!el) return;
+  el.classList.remove('gain');
+  void el.offsetWidth;                      // restart the pop
+  el.classList.add('gain');
+}
+
+// A fraction of a pip, from landing shots.
+function addAmmo(n) {
+  if (ammo >= 3 || n <= 0) return;
+  ammoFill += n;
+  while (ammoFill >= 1 && ammo < 3) {
+    ammoFill -= 1;
+    ammo++;
+    flashPip(ammo - 1);
+  }
+  if (ammo >= 3) ammoFill = 0;
+}
+
+// Whole pips, from takedowns.
+function gainAmmo(n) {
+  if (ammo >= 3) return;
+  const before = ammo;
+  ammo = Math.min(3, ammo + n);
+  if (ammo >= 3) ammoFill = 0;
+  for (let i = before; i < ammo; i++) flashPip(i);
+}
+
+// ---------------------------------------------------------------------------
+// Update
+// ---------------------------------------------------------------------------
+function update(dt) {
+  if (cardsOpen) return;
+
+  if (rootT > 0) rootT -= dt;
+
+  // ---- move
+  let mx = (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0);
+  let mz = (isHeld('down') ? 1 : 0) - (isHeld('up') ? 1 : 0);
+  const len = Math.hypot(mx, mz);
+  if (len > 0) { mx /= len; mz /= len; facing = Math.atan2(mx, mz); }
+  const speed = brawler.speed * run.speedMul * (ammo >= 3 ? run.fullSpeed : 1) * (overdrive > 0 ? 1.45 : 1)
+    * (parryT > 0 ? 1.45 : 1) * (rootT > 0 ? 0.3 : 1);
+  hero.x += mx * speed * dt;
+  hero.z += mz * speed * dt;
+  collideCircle(hero);
+  clampArena(hero);
+
+  // ---- aim at the cursor
+  aim = aimPoint().angle;
+
+  // ---- shoot, reload by landing hits, super
+  shotT -= dt;
+  if ((mouseHeld || isHeld('action')) && shotT <= 0 && ammo > 0) {
+    fireBrawler();
+    shotT = brawler.fire.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1);
+  }
+  if (ammo === 0) addAmmo(dt / (AMMO_DRY * run.dryMul));     // the empty pip creeps back, so you are never stuck
+  if (wasPressed('super') && superCharge >= 1) castSuper();
+  if (deflectCd > 0) deflectCd = Math.max(0, deflectCd - dt);
+  if (parryT > 0) parryT = Math.max(0, parryT - dt);
+  if (focusCd > 0) focusCd = Math.max(0, focusCd - dt);
+  if (focusT > 0) focusT = Math.max(0, focusT - dt);
+  if (riposteCd > 0) riposteCd = Math.max(0, riposteCd - dt);
+  if (riposteT > 0) riposteT = Math.max(0, riposteT - dt);
+  if (popCd > 0) popCd = Math.max(0, popCd - dt);
+  if (brawler.id === 'grizz' && deflectCd <= 0 && wasPressed('deflect')) deflectShots();
+  if (brawler.id === 'pip' && focusCd <= 0 && wasPressed('deflect')) lockIn();
+  if (brawler.id === 'thorn' && riposteCd <= 0 && wasPressed('deflect')) riposte();
+  if (brawler.id === 'cinder' && popCd <= 0 && wasPressed('deflect')) popPods();
+
+  // ---- health regen after a quiet moment
+  sinceHit += dt;
+  if (comboT > 0) { comboT -= dt; if (comboT <= 0) combo = 0; }
+  if (sinceHit > (brawler.regenDelay ?? 3) && hero.hp < maxHp()) {
+    hero.hp = Math.min(maxHp(), hero.hp + maxHp() * 0.07 * (brawler.regenMul ?? 1) * dt);
+  }
+  if (overdrive > 0) overdrive = Math.max(0, overdrive - dt);
+  if (shieldT > 0) shieldT = Math.max(0, shieldT - dt);
+
+  updateEnemies(dt);
+  if (state !== 'playing') return;
+  updateShots(dt);
+  if (state !== 'playing') return;
+  updateBombs(dt);
+  if (state !== 'playing') return;
+  updateChests(dt);
+  updateWaves(dt);
+}
+
+// ---------------------------------------------------------------------------
+// Draw
+// ---------------------------------------------------------------------------
+function draw(dt) {
+  const vdt = state === 'paused' ? 0 : dt;
+  const inRound = state === 'playing' || state === 'paused';
+
+  // ---- the brawler
+  playerGroup.position.set(hero.x, 0, hero.z);
+  playerGunPivot.rotation.y = THREE.MathUtils.damp(playerGunPivot.rotation.y, aim, 20, dt);
+  const hidden = bushAt(hero.x, hero.z);
+  playerBodyMat.opacity = hidden ? 0.45 : 1;
+  playerTrimMat.opacity = hidden ? 0.55 : 1;
+  playerMarkerMat.opacity = 0.5 + Math.sin(performance.now() / 350) * 0.12;
+
+  // ---- cursor aim line and crosshair (the only pointer in a round)
+  aimGuide.visible = inRound;
+  if (inRound) {
+    const ap = aimPoint();
+    aimGuide.position.set(hero.x, 0.42, hero.z);
+    aimGuide.rotation.y = ap.angle;
+    // The crosshair tracks the mouse itself; the line just connects it back to you.
+    const reach = Math.max(0.5, ap.cursor - 0.35);
+    aimLine.scale.z = reach;
+    aimLine.position.z = reach / 2;
+    crosshair.position.z = ap.cursor;
+    const beat = Math.sin(performance.now() / 190);
+    const techT = Math.max(parryT, focusT, riposteT);       // any attack tech lights the aim up
+    aimArrowMat.opacity = (techT > 0 ? 0.75 : 0.46) + beat * 0.08;   // brighter than the old guide: it replaced the OS cursor
+    crosshair.scale.setScalar(techT > 0 ? 1.25 : 1);
+  }
+
+  rootRing.visible = rootT > 0 && inRound;
+  if (rootRing.visible) {
+    rootRing.position.set(hero.x, 0.06, hero.z);
+    rootRing.rotation.z += vdt * 2;
+    rootRing.scale.setScalar(brawler.radius * 1.6 + Math.sin(performance.now() / 120) * 0.08);
+  }
+
+  bloomRing.visible = shieldT > 0 && inRound;
+  if (bloomRing.visible) {
+    bloomRing.position.set(hero.x, 0.07, hero.z);
+    bloomRing.rotation.z -= vdt * 1.4;
+    bloomRing.scale.setScalar(brawler.radius * 2.1 + Math.sin(performance.now() / 150) * 0.07);
+    bloomRing.material.opacity = 0.4 + Math.min(0.5, shieldT) * 0.6;
+  }
+
+  // ---- bots and their health bars
+  for (const e of enemies) {
+    e.mesh.position.set(e.x, 0, e.z);
+    e.flash = Math.max(0, e.flash - vdt);
+    e.mesh.scale.setScalar((e.elite ? 1.12 : 1) * (1 + e.flash * 1.2));
+    const ratio = Math.max(0, e.hp / e.maxHp);
+    const fill = e.mesh.userData.fill, bw = e.mesh.userData.barWidth;
+    fill.scale.x = Math.max(0.001, ratio * bw);
+    fill.position.x = -(1 - ratio) * bw / 2;
+    if (e.type === 'turret' && e.mesh.userData.barrel) e.mesh.userData.barrel.rotation.y = e.aimY;
+  }
+
+  // ---- chests
+  // (their meshes are moved in update; this keeps the glow pulsing even after a loss)
+  chestGlowMat.opacity = 0.35 + Math.sin(performance.now() / 240) * 0.15;
+
+  // ---- super effects
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const m = effects[i], u = m.userData;
+    u.life -= vdt;
+    const t = 1 - Math.max(0, u.life) / u.maxLife;
+    if (u.grow) m.scale.setScalar(0.4 + t * u.grow);
+    m.material.opacity = Math.max(0, 1 - t) * 0.9;
+    if (u.life <= 0) {
+      scene.remove(m);
+      m.material.dispose();
+      m.geometry.dispose();
+      effects.splice(i, 1);
+    }
+  }
+
+  // ---- particles
+  for (const p of particlePool) {
+    if (p.life <= 0) continue;
+    p.life -= vdt;
+    p.mesh.position.x += p.vx * vdt;
+    p.mesh.position.z += p.vz * vdt;
+    p.vx *= Math.max(0, 1 - 2.5 * vdt);
+    p.vz *= Math.max(0, 1 - 2.5 * vdt);
+    const k = Math.max(0, p.life / p.maxLife);
+    p.mesh.scale.setScalar(0.35 + k * 1.1);
+    p.mesh.rotation.z += vdt * 6;
+    if (p.life <= 0) p.mesh.visible = false;
+  }
+
+  // ---- wave banner
+  if (bannerT > 0) {
+    bannerT -= dt;
+    if (bannerT <= 0) $('banner').classList.remove('show');
+  }
+
+  // ---- HUD
+  document.body.classList.toggle('ingame', state === 'playing' && !cardsOpen);   // no OS cursor mid-fight
+  $('playerHud').classList.toggle('show', inRound);
+  $('ammoDeck').classList.toggle('show', inRound);
+  if (inRound) {
+    const hpRatio = Math.max(0, hero.hp / maxHp());
+    $('hpFill').style.width = `${hpRatio * 100}%`;
+    $('hpFill').style.background = hpRatio > 0.5 ? 'var(--green)' : hpRatio > 0.25 ? 'var(--yellow)' : 'var(--red)';
+    $('superFill').style.width = `${superCharge * 100}%`;
+    const ready = superCharge >= 1;
+    $('superTrack').classList.toggle('ready', ready);
+    if (ready && !superReadyPrev && state === 'playing') {    // the moment it tops out
+      ringFx(hero.x, hero.z, PALETTE.accent, 0.45, 3.4);
+      sound(980, 0.14, 'triangle', 1470, 0.09);
+    }
+    superReadyPrev = ready;
+    // ---- the ammo deck: three pips that fill up as your shots land
+    for (let i = 0; i < ammoPips.length; i++) {
+      ammoPips[i].classList.toggle('full', i < ammo);
+      ammoFills[i].style.width = `${(i < ammo ? 1 : i === ammo ? ammoFill : 0) * 100}%`;
+    }
+    $('deckHint').classList.toggle('need', ammo === 0);
+    // ---- the boss's bar, and the moment it stops holding back
+    const boss = enemies.find(e => e.type === 'boss');
+    $('bossBar').classList.toggle('show', !!boss);
+    if (boss) {
+      const ratio = Math.max(0, boss.hp / boss.maxHp);
+      $('bossFill').style.width = `${ratio * 100}%`;
+      $('bossBar').classList.toggle('rage', ratio < 0.4);
+    }
+    // ---- danger: the edges of the screen close in as your health runs out
+    const danger = state === 'playing' ? clamp((0.42 - hpRatio) / 0.42, 0, 1) : 0;
+    $('vignette').classList.toggle('low', danger > 0.55);
+    $('vignette').style.opacity = danger > 0 ? String((0.45 + Math.sin(performance.now() / 260) * 0.15) * danger) : '0';
+  } else {
+    $('vignette').style.opacity = '0';
+    $('vignette').classList.remove('low');
+    $('bossBar').classList.remove('show');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Title screen
+// ---------------------------------------------------------------------------
+function banner(text) {
+  const el = $('banner');
+  el.textContent = text;
+  el.classList.add('show');
+  bannerT = 1.3;
+}
+
+function screenInput(code) {
+  const move = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[code];
+  if (move) { chooseBrawler(brawlerIndex + move); return true; }
+  if (code.startsWith('Digit') && code.length === 6) { chooseBrawler(Number(code.slice(5)) - 1); return true; }
+  return false;
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  // A first round that scored nothing sets no best worth cheering.
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  const comboEl = $('combo');
+  comboEl.textContent = combo > 1 ? `×${combo}` : '';
+  comboEl.classList.toggle('on', combo > 1);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  fovPunch = Math.max(0, fovPunch - dt * 34);               // the camera leans back out of a super
+  const wantFov = 50 - fovPunch;
+  if (camera.fov !== wantFov) { camera.fov = wantFov; camera.updateProjectionMatrix(); }
+  renderer.render(scene, camera);
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>
