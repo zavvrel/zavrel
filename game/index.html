@@ -98,6 +98,18 @@
   #board .boardRow { justify-content: flex-end; gap: 8px; }
   .boardRow.me { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .boardRow b { font-weight: 700; }
+  @media (max-height: 840px) {
+    .screen h1 { font-size: 50px; margin-bottom: 10px; }
+    #brawlers { gap: 10px; margin: 12px auto 6px; }
+    .card { width: 132px; padding: 8px 9px 7px; }
+    .card .disc { width: 36px; height: 36px; font-size: 17px; margin-bottom: 5px; }
+    .card .blurb { min-height: 24px; font-size: 10px; }
+    .card .role { margin: 1px 0 4px; }
+    .card .stat { margin-top: 3px; }
+    #mapRow { margin-top: 10px; }
+    #nameRow { margin-top: 10px; }
+    .screen p { margin: 5px 0; }
+  }
   #pauseMenu { pointer-events: auto; margin-top: 10px; }
   #pauseMenu p { margin: 10px 0; }
   .menuBtn { font: inherit; font-size: 15px; letter-spacing: 1px; padding: 8px 18px; margin: 0 5px; border-radius: 9px; border: 2px solid color-mix(in srgb, var(--foreground) 22%, transparent); background: color-mix(in srgb, var(--background) 80%, transparent); color: var(--foreground); cursor: pointer; }
