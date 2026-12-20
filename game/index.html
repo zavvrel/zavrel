@@ -17,8 +17,8 @@
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .screen.show { display: grid; align-items: safe center; justify-items: center; }
   #title { pointer-events: auto; }
-  #title.show { display: block; padding: 14px 0 40px; }
-  #title > div { margin: 0 auto; }
+  #title.show { display: block; padding: 14px 0 40px; background: color-mix(in srgb, var(--background) 88%, transparent); }
+  #title > div { margin: 0 auto; background: transparent; border: none; padding: 18px 16px; }
   .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
   .screen button, .screen [data-click] { pointer-events: auto; }
   .screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
@@ -235,8 +235,7 @@
   <div id="brawlers"></div>
   <div id="mapRow" role="group" aria-label="Pick a garden"></div>
   <p id="mapPickLine" class="dim"></p>
-  <p id="nameRow" class="dim">NAME <input id="nameInput" maxlength="12" spellcheck="false" autocomplete="off" value="PLAYER"></p>
-  <p><button id="playBtn" class="menuBtn">BRAWL</button></p>
+  <p id="nameRow" class="dim">NAME <input id="nameInput" maxlength="12" spellcheck="false" autocomplete="off" value="PLAYER"> <button id="playBtn" class="menuBtn">BRAWL</button></p>
   <div id="board"></div>
   <p><span class="key">A</span> <span class="key">D</span> pick a brawler · <span class="key">W</span> <span class="key">S</span> pick a garden · <span class="key">Space</span> to brawl</p>
   <p class="dim"><span class="key">WASD</span> move · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · <span class="key">Shift</span> dash · <span class="key">E</span> super · <span class="key">?</span> controls</p>
@@ -1007,6 +1006,7 @@ let shieldT = 0;                            // MOSS's Bloom: a few seconds of ar
 let fovPunch = 0, superReadyPrev = false;
 let run = null;
 let cardsOpen = false, cardChoices = [];
+let chestCharge = 0;                      // after wave 10, two chests make one pick: less stopping, more playing
 let boardEntries = Array.isArray(saved.get('board', [])) ? saved.get('board', []) : [];
 const BOARD_URL = '';   // point this at a server endpoint to share the board between players; it stays local otherwise
 
@@ -3319,8 +3319,20 @@ function updateChests(dt) {
       scene.remove(c.mesh);
       chests.splice(i, 1);
       burst(hero.x, hero.z, 12, 'heal');
-      sound(880, 0.12, 'triangle', 1320, 0.08);
-      openCards();
+      if (wave < 10) {                                      // early game: every chest is a pick
+        sound(880, 0.12, 'triangle', 1320, 0.08);
+        openCards();
+      } else {
+        chestCharge++;
+        if (chestCharge >= 2) {                             // later: two chests, one pick
+          chestCharge = 0;
+          sound(880, 0.12, 'triangle', 1320, 0.08);
+          openCards();
+        } else {
+          floatText('POWER UP 1/2', PALETTE.yellow, hero.x, hero.z);
+          sound(660, 0.1, 'triangle', 880, 0.05);
+        }
+      }
     }
   }
 }
@@ -3417,6 +3429,7 @@ function reset() {
 
   cardsOpen = false;
   cardChoices = [];
+  chestCharge = 0;
   $('cards').classList.remove('show');
   $('pausePerks').textContent = '';
 
