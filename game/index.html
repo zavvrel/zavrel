@@ -231,7 +231,7 @@
 
 <div id="title" class="screen show"><div>
   <h1>THORNBRAWL</h1>
-  <p>Nine brawlers. Five gardens. Hold the line.</p>
+  <p>Twelve brawlers. Five gardens. Hold the line.</p>
   <div id="brawlers"></div>
   <div id="mapRow" role="group" aria-label="Pick a garden"></div>
   <p id="mapPickLine" class="dim"></p>
@@ -694,6 +694,27 @@ const BRAWLERS = [
     fire: { cooldown: 0.34, pellets: 3, spread: 0.65, damage: 220, speed: 25, range: 3.4, size: 0.3 },
     stats: { hp: 0.42, speed: 1, range: 0.15 },
   },
+  {
+    id: 'quill', name: 'QUILL', role: 'SNIPER', blurb: 'Piercing needles from across the garden.',
+    hp: 3100, speed: 5.6, radius: 0.42, reload: 1.8, charge: 0.022, superName: 'CROSSFIRE',
+    color: PALETTE.yellow, trim: PALETTE.orange,
+    fire: { cooldown: 0.8, pellets: 1, spread: 0, damage: 620, speed: 32, range: 15, size: 0.1 },
+    stats: { hp: 0.35, speed: 0.62, range: 1 },
+  },
+  {
+    id: 'bram', name: 'BRAM', role: 'JUGGERNAUT', blurb: 'Slow as a wall, and about as easy to move.',
+    hp: 6400, speed: 4.6, radius: 0.6, reload: 1.8, charge: 0.004, superName: 'EARTHSPLIT',
+    color: PALETTE.orange, trim: PALETTE.yellow,
+    fire: { cooldown: 0.95, pellets: 4, spread: 0.35, damage: 280, speed: 14, range: 5, size: 0.2 },
+    stats: { hp: 1, speed: 0.3, range: 0.3 },
+  },
+  {
+    id: 'fern', name: 'FERN', role: 'CONTROLLER', blurb: 'Slows the garden to a crawl.',
+    hp: 4000, speed: 5.5, radius: 0.48, reload: 1.4, charge: 0.008, superName: 'OVERGROWTH',
+    color: PALETTE.green, trim: PALETTE.magenta,
+    fire: { cooldown: 0.55, pellets: 2, spread: 0.28, damage: 260, speed: 19, range: 8, size: 0.17 },
+    stats: { hp: 0.6, speed: 0.68, range: 0.55 },
+  },
 ];
 let brawlerIndex = 0;
 let brawler = BRAWLERS[0];
@@ -719,6 +740,10 @@ const ENEMY_TYPES = {
   hexer:    { hp: 480,  speed: 2.4, radius: 0.38, touch: 100, color: PALETTE.magenta },
   mason:    { hp: 1100, speed: 1.6, radius: 0.50, touch: 260, color: PALETTE.muted },
   wrecker:  { hp: 1000, speed: 2.4, radius: 0.48, touch: 220, color: PALETTE.muted },
+  hopper:   { hp: 500,  speed: 3.0, radius: 0.38, touch: 180, color: PALETTE.green },
+  spore:    { hp: 650,  speed: 1.9, radius: 0.42, touch: 120, color: PALETTE.green },
+  sentinel: { hp: 800,  speed: 1.7, radius: 0.46, touch: 140, color: PALETTE.cyan,
+              ranged: { damage: 170, speed: 4.5, range: 11, cooldown: 3, size: 0.2 } },
   illusionist: { hp: 700, speed: 2.6, radius: 0.42, touch: 140, color: PALETTE.magenta,
               ranged: { damage: 150, speed: 6.5, range: 10, cooldown: 2.4, size: 0.16 } },
   trapper:  { hp: 900,  speed: 2.2, radius: 0.46, touch: 180, color: PALETTE.orange },
@@ -733,7 +758,7 @@ const ENEMY_TYPES = {
   boss:     { hp: 7500, speed: 1.5, radius: 1.2,  touch: 600, color: PALETTE.red },
 };
 // the wave each bot type joins the garden
-const WAVE_UNLOCKS = { spitter: 2, sprinter: 3, bomber: 4, wrecker: 5, shielder: 6, hexer: 7, stinger: 7, pyro: 8, splitter: 8, pollener: 9, trapper: 9, mason: 10, ram: 11, illusionist: 11, wisp: 12, spy: 12, vinelash: 13, turret: 14, cannoneer: 15, summoner: 16 };
+const WAVE_UNLOCKS = { spitter: 2, sprinter: 3, bomber: 4, wrecker: 5, shielder: 6, hopper: 6, hexer: 7, stinger: 7, pyro: 8, splitter: 8, pollener: 9, trapper: 9, mason: 10, spore: 10, ram: 11, illusionist: 11, wisp: 12, spy: 12, vinelash: 13, sentinel: 13, turret: 14, cannoneer: 15, summoner: 16 };
 
 // ---------------------------------------------------------------------------
 // The gardens: the same blocks and bushes, rearranged on somewhat bigger plots
@@ -885,7 +910,7 @@ const UPGRADES = [
     apply: () => { run.fullSpeed *= 1.1; } },
   { id: 'overflow', name: 'OVERFLOW', desc: 'Landing hits charges your super faster with more ammo.', rarity: 'rare', max: 1,
     apply: () => { run.overflow = true; } },
-  { id: 'aftershock', name: 'AFTERSHOCK', desc: 'Takedowns blast every nearby bot backwards.', rarity: 'rare', max: 1,
+  { id: 'aftershock', name: 'AFTERSHOCK', desc: 'Every second takedown blasts nearby bots backwards.', rarity: 'rare', max: 1,
     apply: () => { run.deathBlast = true; } },
 
   { id: 'pierce', name: 'PIERCING THORN', desc: 'Shots pass through one more bot.', rarity: 'epic', max: 1,
@@ -975,6 +1000,32 @@ const UPGRADES = [
     apply: () => { run.superHeal += 0.2; } },
   { id: 'longstorm', name: 'LONG STORM', desc: 'Super effects such as Overdrive and Bloom last 40% longer.', rarity: 'rare', max: 1,
     apply: () => { run.superDuration += 0.4; } },
+
+  // ---- more mechanics
+  { id: 'ironwill', name: 'IRON WILL', desc: '+1200 max health, but −8% speed.', rarity: 'rare', max: 1,
+    apply: () => { run.maxHpBonus += 1200; hero.hp += 1200; run.speedMul *= 0.92; } },
+  { id: 'frostnova', name: 'FROST NOVA', desc: 'Takedowns chill nearby bots.', rarity: 'rare', max: 1,
+    apply: () => { run.frostNova = true; } },
+  { id: 'longshot', name: 'LONG SHOT', desc: 'Shots hit harder the farther they fly, up to +40%.', rarity: 'epic', max: 1,
+    apply: () => { run.longShot += 0.4; } },
+  { id: 'secondchance', name: 'SECOND CHANCE', desc: 'Once a run, a killing blow leaves you at 35% health instead.', rarity: 'epic', max: 1,
+    apply: () => { run.secondChance = true; } },
+  { id: 'sharpshooter', name: 'SHARPSHOOTER', desc: '+10% range and 20% faster projectiles.', rarity: 'rare', max: 2,
+    apply: () => { run.rangeMul *= 1.1; run.speedMulShot *= 1.2; } },
+
+  // ---- the newer brawlers' own tech
+  { id: 'deadeye', name: 'DEADEYE', desc: 'Your shots pierce one more bot.', rarity: 'epic', max: 2, brawler: 'quill',
+    apply: () => { run.railPierce += 1; } },
+  { id: 'steadyaim', name: 'STEADY AIM', desc: '20% less spread and +15% range.', rarity: 'rare', max: 1, brawler: 'quill',
+    apply: () => { run.spreadMul *= 0.8; run.rangeMul *= 1.15; } },
+  { id: 'bulwark', name: 'BULWARK', desc: '+1500 max health and heal 1500.', rarity: 'epic', max: 1, brawler: 'bram',
+    apply: () => { run.maxHpBonus += 1500; hero.hp = Math.min(maxHp(), hero.hp + 1500); } },
+  { id: 'quake', name: 'QUAKE', desc: 'Your super reaches 30% farther.', rarity: 'rare', max: 1, brawler: 'bram',
+    apply: () => { run.superRadius += 0.3; } },
+  { id: 'deepweed', name: 'DEEPWEED', desc: 'Your super roots 1s longer.', rarity: 'rare', max: 1, brawler: 'fern',
+    apply: () => { run.superRoot += 1; } },
+  { id: 'spores', name: 'SPORES', desc: 'Your shots poison bots.', rarity: 'epic', max: 1, brawler: 'fern',
+    apply: () => { run.poisonShots = true; } },
 ];
 
 // ---------------------------------------------------------------------------
@@ -1054,6 +1105,8 @@ function newRun() {
     overdriveBonus: 0, quickRefund: 0, gripChance: 0, hits: 0, popCdMul: 1, popDamage: 0.6, clusterPods: false,
     riposteCdMul: 1, riposteCounter: 1, rushHeal: 0, killHealPct: 0, bloomBonus: 0, reflect: 0, bloomPush: 0,    regenBoost: 1, execute: false, lastStand: false, momentum: 0, killReset: false, superReset: false,
     slowField: 0, cardCount: 3, dashCdMul: 1, fullDamage: 0, superDamage: 0, superHeal: 0, superDuration: 0,
+    superRadius: 0, superRoot: 0, poisonShots: false, frostNova: false, longShot: 0, secondChance: false,
+    speedMulShot: 1, blastCount: 0,
     owned: [], muts: new Set(),
   };
 }
@@ -1677,8 +1730,34 @@ function makeEnemyMesh(type, elite) {
     haft.position.set(0.18, 0.42, -0.05);
     haft.rotation.y = -0.5;
     group.add(haft);
-  } else if (type === 'illusionist') {
-    const orb = new THREE.Mesh(geo.bullet, mats.glow);
+  } else if (type === 'hopper') {
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(geo.cone, mats.trim);
+      leg.scale.set(0.1, 0.4, 0.1);
+      leg.position.set(sx * def.radius * 0.7, 0.35, -def.radius * 0.4);
+      group.add(leg);
+    }
+  } else if (type === 'spore') {
+    const bulb = new THREE.Mesh(geo.bullet, mats.glow);
+    bulb.scale.setScalar(0.24);
+    bulb.position.y = 0.6;
+    group.add(bulb);
+    for (let i = 0; i < 3; i++) {
+      const bit = new THREE.Mesh(geo.eye, mats.trim);
+      const a = i / 3 * Math.PI * 2;
+      bit.position.set(Math.sin(a) * def.radius * 1.1, 0.4, Math.cos(a) * def.radius * 1.1);
+      group.add(bit);
+    }
+  } else if (type === 'sentinel') {
+    const ring = flat(new THREE.Mesh(geo.hex, mats.trim));
+    ring.position.y = 0.48;
+    ring.scale.setScalar(def.radius * 1.6);
+    group.add(ring);
+    const eye = new THREE.Mesh(geo.bullet, mats.glow);
+    eye.scale.setScalar(0.2);
+    eye.position.y = 0.6;
+    group.add(eye);
+  } else if (type === 'illusionist') {    const orb = new THREE.Mesh(geo.bullet, mats.glow);
     orb.scale.setScalar(0.22);
     orb.position.y = 0.62;
     group.add(orb);
@@ -2016,7 +2095,7 @@ function fireBrawler() {
     spawnShot({
       x: hero.x + Math.sin(a) * 0.2, z: hero.z + Math.cos(a) * 0.2,
       dx: Math.sin(a), dz: Math.cos(a),
-      speed: f.speed, damage: f.damage * boost * run.damageMul * full * weak,
+      speed: f.speed * run.speedMulShot, damage: f.damage * boost * run.damageMul * full * weak,
       range: f.range * run.rangeMul, size: f.size * run.sizeMul, from: 'player', volley, ammoFrac: frac,
       pierce: run.railPierce + (run.muts.has('pierce') ? 1 : 0),
       explosive: f.explosive, lob: f.lob,
@@ -2056,6 +2135,7 @@ function hitEnemy(e, s) {
   if (brawler.id === 'grizz' && run.pointBlank > 0 && Math.hypot(e.x - hero.x, e.z - hero.z) < 2.5) dmg *= 1 + run.pointBlank;
   if (run.lastStand && hero.hp < maxHp() * 0.35) dmg *= 1.3;
   if (run.momentum > 0 && heroMoving) dmg *= 1 + run.momentum;
+  if (run.longShot > 0) dmg *= 1 + run.longShot * Math.min(1, Math.hypot(e.x - hero.x, e.z - hero.z) / 12);
   const crit = random() < run.crit;
   if (crit) dmg *= 2;
   hurtEnemy(e, dmg, crit);
@@ -2068,7 +2148,7 @@ function hitEnemy(e, s) {
   }
   if (run.overflow) chargeSuper(brawler.charge * 4 * s.ammoFrac);   // OVERFLOW: the more ammo, the more charge
   if (run.lifesteal > 0) healPlayer(dmg * run.lifesteal);
-  if (s.poison) { e.poisonT = 3; e.poisonDps = Math.max(e.poisonDps, dmg * 0.16); }
+  if (s.poison || run.poisonShots) { e.poisonT = 3; e.poisonDps = Math.max(e.poisonDps, dmg * 0.16); }
   if (s.frost) e.slowT = 1.5;
   if (s.explosive) explodeAt(s.x, s.z, 1.7 * run.explodeRadius, dmg * run.explodeDamage * (brawler.explodeMul ?? 1), e);
   if (s.chain) chainFrom(e, dmg * 0.5, run.chainJumps);
@@ -2293,19 +2373,24 @@ function killEnemy(e) {
     ringFx(hero.x, hero.z, PALETTE.cyan, 0.25, 1.8);
   }
   gainAmmo(run.killAmmo);                                     // a takedown refills a pip on the spot
-  if (run.deathBlast) {                                       // AFTERSHOCK: the garden flinches
+  if (run.deathBlast && ++run.blastCount % 2 === 0) {         // AFTERSHOCK: every second takedown flinches the garden
     for (const o of enemies) {
       const d = Math.hypot(o.x - e.x, o.z - e.z);
       if (d >= 5) continue;
       const ux = (o.x - e.x) / (d || 1), uz = (o.z - e.z) / (d || 1);
-      o.x += ux * 2;
-      o.z += uz * 2;
+      o.kbX = ux * 11;                                        // a real shove, eased out over a moment
+      o.kbZ = uz * 11;
+      o.kbT = 0.26;
       o.slowT = Math.max(o.slowT, 0.8);
-      burst(o.x, o.z, 4, 'ghost');                           // you can see who it shoved
+      burst(o.x, o.z, 4, 'ghost');
       ringFx(o.x, o.z, PALETTE.yellow, 0.25, 1.4);
     }
     ringFx(e.x, e.z, PALETTE.yellow, 0.3, 4.4);
     shake = Math.max(shake, 0.2);
+  }
+  if (run.frostNova) {                                       // FROST NOVA: the garden goes cold around a kill
+    ringFx(e.x, e.z, PALETTE.cyan, 0.3, 3.4);
+    for (const o of enemies) if (Math.hypot(o.x - e.x, o.z - e.z) < 4) o.slowT = Math.max(o.slowT, 1.5);
   }
   if (e.type === 'splitter') {
     for (const off of [-0.7, 0.7]) spawnEnemy('mite', e.x + off, e.z + off * 0.5);
@@ -2351,6 +2436,15 @@ function hurtPlayer(amount) {
   noise(0.2, 0.2, 350);
   sound(120, 0.15, 'sine', 60, 0.1);
   burst(hero.x, hero.z, 8, 'hurt');
+  if (hero.hp <= 0 && run.secondChance) {                     // SECOND CHANCE: one rescue a run
+    run.secondChance = false;
+    hero.hp = maxHp() * 0.35;
+    ringFx(hero.x, hero.z, PALETTE.yellow, 0.6, 5);
+    burst(hero.x, hero.z, 24, 'heal');
+    banner('SECOND CHANCE');
+    sound(300, 0.4, 'triangle', 900, 0.12);
+    return;
+  }
   if (hero.hp <= 0) {
     hero.hp = 0;
     burst(hero.x, hero.z, 30, 'kill');
@@ -2524,6 +2618,53 @@ function castSuper() {
     }
     for (let i = 0; i <= 10; i++) burst(ox + ux * reach * i / 10, oz + uz * reach * i / 10, 3, 'ghost');
     sound(880, 0.25, 'sine', 220, 0.09);
+  } else if (brawler.id === 'quill') {
+    // CROSSFIRE: three rails raked across the garden
+    for (const off of [-0.28, 0, 0.28]) {
+      const ux = Math.sin(aim + off), uz = Math.cos(aim + off);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.05, 22), new THREE.MeshBasicMaterial({ color: brawler.color, transparent: true, opacity: 0.75 }));
+      beam.position.set(hero.x + ux * 11, 0.55, hero.z + uz * 11);
+      beam.rotation.y = aim + off;
+      addEffect(beam, 0.28);
+      for (const e of [...enemies]) {
+        const px = e.x - hero.x, pz = e.z - hero.z;
+        const t = px * ux + pz * uz;
+        if (t < 0 || t > 22) continue;
+        if (Math.abs(px * uz - pz * ux) < 1.2 + e.radius) hurtEnemy(e, 2100 * S * run.damageMul);
+      }
+    }
+    noise(0.3, 0.24, 1800);
+    sound(1100, 0.3, 'square', 200, 0.1);
+  } else if (brawler.id === 'bram') {
+    // EARTHSPLIT: the ground cracks, everything close is thrown back and slowed
+    const R = 6 * (1 + run.superRadius);
+    shieldT = Math.max(shieldT, 2.5);
+    ringFx(hero.x, hero.z, brawler.color, 0.6, R);
+    ringFx(hero.x, hero.z, PALETTE.foreground, 0.4, R * 0.55);
+    for (const e of [...enemies]) {
+      const d = Math.hypot(e.x - hero.x, e.z - hero.z);
+      if (d > R) continue;
+      hurtEnemy(e, 1800 * S * run.damageMul);
+      const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
+      e.kbX = ux * 12; e.kbZ = uz * 12; e.kbT = 0.3;
+      e.slowT = Math.max(e.slowT, 1.8);
+    }
+    shake = Math.max(shake, 1);
+    noise(0.5, 0.35, 300);
+  } else if (brawler.id === 'fern') {
+    // OVERGROWTH: the garden roots itself, and the roots bite
+    const R = 5.5 * (1 + run.superRadius);
+    ringFx(hero.x, hero.z, brawler.color, 0.7, R);
+    ringFx(hero.x, hero.z, PALETTE.magenta, 0.5, R * 0.6);
+    for (const e of [...enemies]) {
+      if (Math.hypot(e.x - hero.x, e.z - hero.z) > R) continue;
+      e.slowT = Math.max(e.slowT, 3 + run.superRoot);
+      e.poisonT = Math.max(e.poisonT, 4);
+      e.poisonDps = Math.max(e.poisonDps, 300 * S);
+      hurtEnemy(e, 600 * S * run.damageMul);
+    }
+    burst(hero.x, hero.z, 30, 'heal');
+    sound(520, 0.5, 'triangle', 260, 0.1);
   } else {
     overdrive = (6.5 + run.overdriveBonus) * (1 + run.superDuration);
     ringFx(hero.x, hero.z, brawler.color, 0.5, 3.2);
@@ -2590,7 +2731,7 @@ function spawnEnemy(type, atX, atZ) {
     avoid: 0, avoidT: 0, braceT: 2, bracing: false, dashT: 0, dashCd: 1.5, windT: 0,
     stunT: 0, chargeT: 0, slamT: 0, slamCd: 3, summonT: 3 + random() * 2, burstLeft: 0, burstT: 0,
     auraT: 2, aimY: 0, wallT: 3 + random() * 2, volleyT: 8,
-    stealthT: 1.4, hidden: false, lifeT: 6,
+    stealthT: 1.4, hidden: false, lifeT: 6, kbX: 0, kbZ: 0, kbT: 0,
   };
   enemies.push(e);
   if (type !== 'phantom') {
@@ -2608,7 +2749,7 @@ function waveComposition(w) {
   for (let i = 0; i < grunts; i++) list.push('grunt');
   for (const [type, at] of Object.entries(WAVE_UNLOCKS)) {
     if (w < at) continue;
-    const count = Math.min(4, 1 + Math.floor((w - at) / 4));
+    const count = Math.min(4, 1 + Math.floor((w - at) / (type === 'wrecker' ? 2 : 4)));   // wreckers come round twice as fast
     for (let i = 0; i < count; i++) list.push(type);
   }
   const surge = w % 4 === 0 && w % 5 !== 0;                  // every fourth wave the garden boils over
@@ -2811,14 +2952,14 @@ function updateGarden(dt) {
   }
 }
 
-function dropFlame(x, z, life = 2.5, minor = false) {
+function dropFlame(x, z, life = 2.5, minor = false, color = PALETTE.orange) {
   if (fires.length > 36) {
     const old = fires.shift();
     scene.remove(old.mesh);
     old.mesh.geometry.dispose();
     old.mesh.material.dispose();
   }
-  const mesh = flat(new THREE.Mesh(new THREE.CircleGeometry(minor ? 0.35 : 0.6, 12), new THREE.MeshBasicMaterial({ color: PALETTE.orange, transparent: true, opacity: 0.55, depthWrite: false })));
+  const mesh = flat(new THREE.Mesh(new THREE.CircleGeometry(minor ? 0.35 : 0.6, 12), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false })));
   mesh.position.set(x, 0.045, z);
   scene.add(mesh);
   fires.push({ x, z, t: life, max: life, mesh, tick: 0, dmg: minor ? 60 : 110 });
@@ -3046,7 +3187,7 @@ function updateEnemies(dt) {
         e.wallT -= dt;
         if (e.wallT <= 0) {                                  // it smashes cover, opening the garden up
           e.wallT = 6;
-          const near = WALLS.filter(w => w.mesh && !w.broken && Math.hypot(w.x - e.x, w.z - e.z) < 8);
+          const near = WALLS.filter(w => w.mesh && !w.broken && Math.abs(w.x) < ARENA_X && Math.abs(w.z) < ARENA_Z && Math.hypot(w.x - e.x, w.z - e.z) < 8);
           if (near.length) breakWall(near[Math.floor(random() * near.length)], 7);
           ringFx(e.x, e.z, PALETTE.muted, 0.35, 2.4);
           noise(0.25, 0.2, 400);
@@ -3152,6 +3293,35 @@ function updateEnemies(dt) {
         moveAmt = dist < 6 ? -1 : dist > 9 ? 0.6 : 0;
         break;
       }
+      case 'hopper': {                                     // it leaps at you in little arcs
+        if (e.dashT > 0) { e.dashT -= dt; mvx = e.dashX; mvz = e.dashZ; moveAmt = 2.8; }
+        else if (e.windT > 0) { e.windT -= dt; moveAmt = 0; }
+        else {
+          e.dashCd -= dt;
+          if (dist < 9 && e.dashCd <= 0) { e.windT = 0.22; e.dashCd = 1.5; e.dashX = ux; e.dashZ = uz; }
+        }
+        break;
+      }
+      case 'spore': {                                      // it leaves a trail that hurts to stand in
+        e.auraT -= dt;
+        if (e.auraT <= 0) { e.auraT = 2.4; dropFlame(e.x, e.z, 4, false, PALETTE.green); }
+        moveAmt = 1;
+        break;
+      }
+      case 'sentinel': {                                   // a slow, spinning ring of orbs
+        e.aimY += dt * 1.2;
+        e.shotT -= dt;
+        if (!heroHidden && dist < 11 && e.shotT <= 0) {
+          e.shotT = 3;
+          for (let i = 0; i < 4; i++) {
+            const a = e.aimY + i / 4 * Math.PI * 2;
+            enemyShot(e, Math.sin(a), Math.cos(a), { damage: e.rangedDamage, speed: 4.5, size: 0.2 });
+          }
+          ringFx(e.x, e.z, PALETTE.cyan, 0.3, 1.8);
+        }
+        moveAmt = dist < 5 ? -0.4 : dist > 9 ? 0.8 : 0;
+        break;
+      }
       case 'boss': {
         const rage = e.hp / e.maxHp < 0.4;                   // below 40% the Warden stops holding back
         if (rage && !e.raged) {
@@ -3225,6 +3395,15 @@ function updateEnemies(dt) {
     }
 
     const ox = e.x, oz = e.z;
+    if (e.kbT > 0) {                                         // shoved: slides, then settles
+      e.kbT -= dt;
+      e.x += e.kbX * dt;
+      e.z += e.kbZ * dt;
+      e.kbX *= Math.max(0, 1 - 7 * dt);
+      e.kbZ *= Math.max(0, 1 - 7 * dt);
+      if (e.type !== 'wisp') collideCircle(e);
+      clampArena(e);
+    }
     e.x += mvx * speed * moveAmt * dt;
     e.z += mvz * speed * moveAmt * dt;
     if (e.type !== 'wisp') collideCircle(e);
