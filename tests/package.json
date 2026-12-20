@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "scripts": { "test": "node --test rules.test.mjs && node browser.cjs" },
+  "devDependencies": { "playwright-core": "1.66.1" }
+}
