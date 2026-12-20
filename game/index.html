@@ -8,7 +8,8 @@
 <meta name="description" content="A top-down arena brawler: pick a brawler and outlast the garden waves">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
-  canvas { display: block; }
+  * { -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; touch-action: none; }
   #hud { position: fixed; inset: 16px 20px auto 20px; display: flex; justify-content: space-between; align-items: baseline; font-size: 20px; pointer-events: none; }
   #scoreBox { display: flex; align-items: baseline; gap: 10px; }
   #combo { font-size: 15px; letter-spacing: 2px; color: var(--yellow); opacity: 0; transition: opacity .18s; text-shadow: 0 2px 14px var(--background); }
@@ -112,7 +113,21 @@
   #btnDash { right: calc(22px + env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); width: 62px; height: 62px; }
   #btnSuper { right: calc(96px + env(safe-area-inset-right)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 74px; height: 74px; }
   #btnSuper.ready { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent); }
-  #btnPause { right: calc(16px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); width: 40px; height: 40px; font-size: 13px; }
+  #btnPause, #btnFull { display: none; z-index: 5; }
+  body.touch #btnPause, body.touch #btnFull { display: block; }
+  #btnPause { right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); width: 38px; height: 38px; font-size: 12px; }
+  #btnFull { right: calc(56px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); width: 38px; height: 38px; font-size: 9px; }
+  #againBtn { display: none; }
+  body.touch #againBtn { display: inline-block; }
+  .touchBtn:focus, .menuBtn:focus { outline: none; }
+  /* mobile HUD: the health bar shrinks and moves to the top right, out of the fight */
+  body.touch #hud > span:last-child { display: none; }
+  body.touch #playerHud { left: auto; right: calc(12px + env(safe-area-inset-right)); top: calc(96px + env(safe-area-inset-top)); bottom: auto; width: 150px; padding: 5px 8px 6px; border-radius: 9px; }
+  body.touch #brawlerName { font-size: 9px; letter-spacing: 1px; margin-bottom: 3px; }
+  body.touch #hpTrack { height: 8px; border-radius: 4px; }
+  body.touch #hpFill { border-radius: 4px; }
+  body.touch #hpNum { font-size: 7px; }
+  body.touch #superTrack { height: 5px; margin-top: 4px; border-radius: 3px; }
   #rotate { display: none; position: fixed; inset: 0; z-index: 6; place-items: center; background: color-mix(in srgb, var(--background) 82%, transparent); font-size: 15px; letter-spacing: 2px; text-align: center; pointer-events: none; padding: 20px; }
   @media (orientation: portrait) { body.touch.ingame #rotate { display: grid; } }
   @media (max-width: 700px) {
@@ -190,8 +205,9 @@
   <div id="stickBase"><div id="stickKnob"></div></div>
   <button id="btnDash" class="touchBtn">DASH</button>
   <button id="btnSuper" class="touchBtn">SUPER</button>
-  <button id="btnPause" class="touchBtn">II</button>
 </div>
+<button id="btnPause" class="touchBtn">II</button>
+<button id="btnFull" class="touchBtn">FULL</button>
 <div id="rotate">Turn your phone sideways<br><span class="dim">the garden is wider than it is tall</span></div>
 <div id="playerHud">
   <div id="brawlerName" class="dim"></div>
@@ -236,6 +252,7 @@
   <p id="over-detail"></p>
   <p id="over-best" class="key"></p>
   <div id="boardOver"></div>
+  <p><button id="againBtn" class="menuBtn">PLAY AGAIN</button></p>
   <p>Press <span class="key">Space</span> to play again</p>
 </div></div>
 
@@ -440,7 +457,7 @@ const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button)
 const isMouseHeld = (button = 0) => _heldButtons.has(button);
 renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
 renderer.domElement.addEventListener('pointerdown', event => {
-  if (event.pointerType === 'touch') return;                 // touch fires from the aim stick instead
+  if (event.pointerType === 'touch' && state === 'playing') return;   // in a fight, touch fires from the aim stick
   _clicks.add(event.button); _stepClicks.add(event.button); _heldButtons.add(event.button); _unlockSound();
 });
 addEventListener('pointerup', event => _heldButtons.delete(event.button));
@@ -535,7 +552,18 @@ function setupTouch() {
   addEventListener('pointercancel', release);
   $('btnDash').addEventListener('pointerdown', event => { event.preventDefault(); touchDash = true; });
   $('btnSuper').addEventListener('pointerdown', event => { event.preventDefault(); touchSuper = true; });
-  $('btnPause').addEventListener('pointerdown', event => { event.preventDefault(); show('paused'); });
+  $('btnPause').addEventListener('pointerdown', event => { event.preventDefault(); if (state === 'playing') show('paused'); });
+  $('btnFull').addEventListener('pointerdown', event => {   // phones have no F11
+    event.preventDefault();
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else document.documentElement.requestFullscreen?.().then(() => {
+      screen.orientation?.lock?.('landscape').catch(() => {});
+    }).catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => {
+    $('btnFull').textContent = document.fullscreenElement ? 'EXIT' : 'FULL';
+  });
+  $('againBtn').addEventListener('click', () => startRound());
 }
 
 // Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
