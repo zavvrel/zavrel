@@ -105,9 +105,11 @@
   /* touch controls: twin sticks, only on touch screens */
   #touch { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 4; touch-action: none; }
   body.touch #touch.on { display: block; }
-  #stickBase { position: fixed; width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--foreground) 25%, transparent); background: color-mix(in srgb, var(--background) 35%, transparent); display: none; pointer-events: none; }
-  #stickBase.on { display: block; }
-  #stickKnob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 55%, transparent); border: 2px solid color-mix(in srgb, var(--accent) 85%, transparent); }
+  #stickBase, #aimBase { position: fixed; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--foreground) 25%, transparent); background: color-mix(in srgb, var(--background) 35%, transparent); display: none; pointer-events: none; }
+  #stickBase.on, #aimBase.on { display: block; }
+  #stickKnob, #aimKnob { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 55%, transparent); border: 2px solid color-mix(in srgb, var(--accent) 85%, transparent); }
+  #aimBase { border-color: color-mix(in srgb, var(--magenta) 40%, transparent); }
+  #aimKnob { background: color-mix(in srgb, var(--magenta) 50%, transparent); border-color: color-mix(in srgb, var(--magenta) 85%, transparent); }
   .touchBtn { position: fixed; pointer-events: auto; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--foreground) 28%, transparent); background: color-mix(in srgb, var(--background) 55%, transparent); color: var(--foreground); font: inherit; font-size: 11px; letter-spacing: 1px; touch-action: none; user-select: none; -webkit-user-select: none; }
   .touchBtn:active { background: color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
   #btnDash { right: calc(22px + env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); width: 62px; height: 62px; }
@@ -122,6 +124,9 @@
   .touchBtn:focus, .menuBtn:focus { outline: none; }
   /* mobile HUD: the health bar shrinks and moves to the top right, out of the fight */
   body.touch #hud > span:last-child { display: none; }
+  body.touch #hud { inset: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) auto calc(12px + env(safe-area-inset-left)); font-size: 15px; }
+  body.touch #wave { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); font-size: 14px; letter-spacing: 2px; }
+  body.touch #combo { font-size: 12px; }
   body.touch #playerHud { left: auto; right: calc(12px + env(safe-area-inset-right)); top: calc(96px + env(safe-area-inset-top)); bottom: auto; width: 150px; padding: 5px 8px 6px; border-radius: 9px; }
   body.touch #brawlerName { font-size: 9px; letter-spacing: 1px; margin-bottom: 3px; }
   body.touch #hpTrack { height: 8px; border-radius: 4px; }
@@ -203,6 +208,7 @@
 <div id="labels"></div>
 <div id="touch">
   <div id="stickBase"><div id="stickKnob"></div></div>
+  <div id="aimBase"><div id="aimKnob"></div></div>
   <button id="btnDash" class="touchBtn">DASH</button>
   <button id="btnSuper" class="touchBtn">SUPER</button>
 </div>
@@ -477,14 +483,9 @@ function pickPlane(y = 0) {
 // Touch screens get twin sticks instead of keys and mouse. #touch=1 forces them on for testing.
 const isTouch = navigator.maxTouchPoints > 0 || launchParam('touch') !== null;
 let touchMove = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
-let touchAim = { active: false, id: null, x: 0, z: 0 };
+let touchAim = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
+let touchAimAngle = Math.PI;
 let touchFire = false, touchDash = false, touchSuper = false;
-
-function aimAt(cx, cy) {
-  pointer.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
-  const p = pickPlane(0.44);
-  if (p) { touchAim.x = p.x; touchAim.z = p.z; }
-}
 
 // A light pull toward the bot nearest your thumb, so a thumb is not a handicap.
 function touchAssist(angle) {
@@ -505,13 +506,15 @@ function touchAssist(angle) {
 
 function clearTouch() {
   touchMove = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
-  touchAim = { active: false, id: null, x: 0, z: 0 };
+  touchAim = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
   touchFire = touchDash = touchSuper = false;
   $('stickBase').classList.remove('on');
+  $('aimBase').classList.remove('on');
 }
 
 function setupTouch() {
   const el = renderer.domElement, base = $('stickBase'), knob = $('stickKnob');
+  const aimBase = $('aimBase'), aimKnob = $('aimKnob');
   el.addEventListener('pointerdown', event => {
     if (event.pointerType === 'mouse' || state !== 'playing' || cardsOpen) return;
     if (event.clientX < innerWidth * 0.45 && touchMove.id === null) {
@@ -521,21 +524,30 @@ function setupTouch() {
       base.style.top = `${event.clientY}px`;
       knob.style.transform = 'translate(0,0)';
     } else if (touchAim.id === null) {
-      touchAim = { active: true, id: event.pointerId, x: 0, z: 0 };
+      touchAim = { active: true, id: event.pointerId, ox: event.clientX, oy: event.clientY, x: 0, y: 0 };
+      touchAimAngle = aim;
       touchFire = true;
-      aimAt(event.clientX, event.clientY);
+      aimBase.classList.add('on');
+      aimBase.style.left = `${event.clientX}px`;
+      aimBase.style.top = `${event.clientY}px`;
+      aimKnob.style.transform = 'translate(0,0)';
     }
   });
   addEventListener('pointermove', event => {
     if (event.pointerId === touchMove.id) {
       let dx = event.clientX - touchMove.ox, dy = event.clientY - touchMove.oy;
-      const max = 52, len = Math.hypot(dx, dy);
+      const max = 40, len = Math.hypot(dx, dy);
       if (len > max) { dx = dx / len * max; dy = dy / len * max; }
       touchMove.x = dx / max;
       touchMove.y = dy / max;
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
     } else if (event.pointerId === touchAim.id) {
-      aimAt(event.clientX, event.clientY);
+      let dx = event.clientX - touchAim.ox, dy = event.clientY - touchAim.oy;
+      const max = 40, len = Math.hypot(dx, dy);
+      if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+      touchAim.x = dx / max;
+      touchAim.y = dy / max;
+      aimKnob.style.transform = `translate(${dx}px, ${dy}px)`;
     }
   });
   const release = event => {
@@ -544,8 +556,9 @@ function setupTouch() {
       base.classList.remove('on');
     }
     if (event.pointerId === touchAim.id) {
-      touchAim = { active: false, id: null, x: 0, z: 0 };
+      touchAim = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
       touchFire = false;
+      aimBase.classList.remove('on');
     }
   };
   addEventListener('pointerup', release);
@@ -1051,14 +1064,12 @@ function waveRamp() {
 
 // The world point under the cursor, clamped to the weapon's reach.
 function aimPoint() {
-  if (touchAim.active) {                                    // a thumb on the right half is the cursor
-    let dx = touchAim.x - hero.x, dz = touchAim.z - hero.z;
-    let len = Math.hypot(dx, dz);
-    if (len < 0.01) { dx = Math.sin(aim); dz = Math.cos(aim); len = 1; }
+  if (touchAim.active) {                                    // the right thumb stick points the shot
+    const mag = Math.hypot(touchAim.x, touchAim.y);
+    if (mag > 0.2) touchAimAngle = Math.atan2(touchAim.x, touchAim.y);
+    const angle = touchAssist(touchAimAngle);
     const max = Math.max(2, brawler.fire.range * run.rangeMul * 1.15);
-    const dist = Math.min(len, max);
-    const angle = touchAssist(Math.atan2(dx, dz));
-    return { x: hero.x + Math.sin(angle) * dist, z: hero.z + Math.cos(angle) * dist, angle, dist, cursor: Math.min(len, 26) };
+    return { x: hero.x + Math.sin(angle) * max, z: hero.z + Math.cos(angle) * max, angle, dist: max, cursor: max };
   }
   const p = pickPlane(0.44);                                // the plane the crosshair actually floats on, so it sits dead under the mouse
   let dx = p ? p.x - hero.x : Math.sin(aim);
