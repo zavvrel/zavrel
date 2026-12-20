@@ -68,6 +68,8 @@
   #gloom { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .35s ease;
     background: radial-gradient(circle at 50% 55%, transparent 16%, color-mix(in srgb, var(--magenta) 30%, #12000f) 82%); }
   #gloom.on { opacity: 1; }
+  #doubt { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .2s ease;
+    background: radial-gradient(circle at 50% 55%, transparent 28%, color-mix(in srgb, var(--magenta) 24%, transparent) 100%); }
   #brawlers { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; max-width: 1180px; margin: 20px auto 10px; pointer-events: auto; }
   .card { width: 150px; padding: 12px 12px 10px; border-radius: 14px; border: 2px solid color-mix(in srgb, var(--foreground) 14%, transparent); background: color-mix(in srgb, var(--background) 72%, transparent); cursor: pointer; transition: transform .12s ease, border-color .12s ease; }
   .card:hover { transform: translateY(-2px); }
@@ -204,6 +206,7 @@
 <div id="bossBar"><span id="bossName">THE WARDEN</span><div id="bossTrack"><div id="bossFill"></div></div></div>
 <div id="vignette"></div>
 <div id="gloom"></div>
+<div id="doubt"></div>
 <div id="flash"></div>
 <div id="labels"></div>
 <div id="touch">
@@ -716,7 +719,7 @@ const ENEMY_TYPES = {
   turret:   { hp: 900,  speed: 1.4, radius: 0.50, touch: 0,   color: PALETTE.muted },
   hexer:    { hp: 480,  speed: 2.4, radius: 0.38, touch: 100, color: PALETTE.magenta },
   mason:    { hp: 1100, speed: 1.6, radius: 0.50, touch: 260, color: PALETTE.muted },
-  mimic:    { hp: 900,  speed: 3.4, radius: 0.42, touch: 300, color: PALETTE.yellow },
+  wrecker:  { hp: 1000, speed: 2.4, radius: 0.48, touch: 220, color: PALETTE.muted },
   illusionist: { hp: 700, speed: 2.6, radius: 0.42, touch: 140, color: PALETTE.magenta,
               ranged: { damage: 150, speed: 6.5, range: 10, cooldown: 2.4, size: 0.16 } },
   trapper:  { hp: 900,  speed: 2.2, radius: 0.46, touch: 180, color: PALETTE.orange },
@@ -731,7 +734,7 @@ const ENEMY_TYPES = {
   boss:     { hp: 7500, speed: 1.5, radius: 1.2,  touch: 600, color: PALETTE.red },
 };
 // the wave each bot type joins the garden
-const WAVE_UNLOCKS = { spitter: 2, sprinter: 3, bomber: 4, mimic: 5, shielder: 6, hexer: 7, stinger: 7, pyro: 8, splitter: 8, pollener: 9, trapper: 9, mason: 10, ram: 11, illusionist: 11, wisp: 12, spy: 12, vinelash: 13, turret: 14, cannoneer: 15, summoner: 16 };
+const WAVE_UNLOCKS = { spitter: 2, sprinter: 3, bomber: 4, wrecker: 5, shielder: 6, hexer: 7, stinger: 7, pyro: 8, splitter: 8, pollener: 9, trapper: 9, mason: 10, ram: 11, illusionist: 11, wisp: 12, spy: 12, vinelash: 13, turret: 14, cannoneer: 15, summoner: 16 };
 
 // ---------------------------------------------------------------------------
 // The gardens: the same blocks and bushes, rearranged on somewhat bigger plots
@@ -1021,6 +1024,7 @@ let fires = [];                           // flames the pyro and the cannoneer l
 let dashT = 0, dashCd = 0, dashCharges = 3, dashX = 0, dashZ = 1;   // three short dashes, each with a breath of invulnerability
 const DASH_CHARGES = 3, DASH_RECHARGE = 0.9, DASH_TIME = 0.12, DASH_SPEED = 11.7;   // 1.4 tiles per charge
 let doubtT = 0;                           // the illusionist's wobble: a little slower to fire while it lasts
+let weakT = 0;                            // the wrecker's sap: hits land softer for a moment
 let pressure = 0, pressureWarned = false;  // the garden closing in: a way to lose that is not dying
 const _proj = new THREE.Vector3();         // reused for putting labels over the world
 const enemyMats = {}, particleMats = {}, particlePool = [];
@@ -1392,7 +1396,7 @@ function build() {
   for (const [type, def] of Object.entries(ENEMY_TYPES)) {
     const bodyCol = mix(def.color, PALETTE.background, type === 'wisp' ? 0.1 : 0.3);
     enemyMats[type] = {
-      body: new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.5, emissive: bodyCol, emissiveIntensity: 0.18, transparent: type === 'wisp', opacity: type === 'wisp' ? 0.62 : 1 }),
+      body: new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.5, emissive: bodyCol, emissiveIntensity: 0.18, transparent: type === 'wisp' || type === 'phantom', opacity: type === 'wisp' ? 0.62 : type === 'phantom' ? 0.42 : 1 }),
       trim: new THREE.MeshStandardMaterial({ color: mix(def.color, PALETTE.background, 0.55), roughness: 0.5 }),
       glow: new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.8 }),
     };
@@ -1663,21 +1667,16 @@ function makeEnemyMesh(type, elite) {
     barrel.position.set(0, 0.5, def.radius * 0.8);
     group.add(barrel);
     group.userData.barrel = barrel;
-  } else if (type === 'mimic') {
-    const box = new THREE.Mesh(geo.box, chestMat);
-    box.scale.set(0.6, 0.34, 0.46);
-    box.position.y = 0.3;
-    group.add(box);
-    const lid = new THREE.Mesh(geo.box, chestLidMat);
-    lid.scale.set(0.64, 0.16, 0.5);
-    lid.position.y = 0.52;
-    group.add(lid);
-    group.userData.lid = lid;
-    for (const sx of [-1, 1]) {
-      const eye = new THREE.Mesh(geo.eye, eyeMat);
-      eye.position.set(sx * 0.14, 0.5, 0.26);
-      group.add(eye);
-    }
+  } else if (type === 'wrecker') {
+    const head = new THREE.Mesh(geo.box, mats.trim);       // a heavy hammer head
+    head.scale.set(0.5, 0.3, 0.3);
+    head.position.set(0.3, 0.55, 0.15);
+    group.add(head);
+    const haft = new THREE.Mesh(geo.box, mats.body);
+    haft.scale.set(0.08, 0.08, 0.6);
+    haft.position.set(0.18, 0.42, -0.05);
+    haft.rotation.y = -0.5;
+    group.add(haft);
   } else if (type === 'illusionist') {
     const orb = new THREE.Mesh(geo.bullet, mats.glow);
     orb.scale.setScalar(0.22);
@@ -1945,10 +1944,10 @@ function ringFx(x, z, color, life, grow = 2, y = 0.4) {
   addEffect(m, life, grow);
 }
 
-function chainFx(x1, z1, x2, z2) {
+function chainFx(x1, z1, x2, z2, color = PALETTE.yellow) {
   const dx = x2 - x1, dz = z2 - z1;
   const len = Math.hypot(dx, dz) || 0.1;
-  const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, len), new THREE.MeshBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.9 }));
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, len), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 }));
   m.position.set(x1 + dx / 2, 0.5, z1 + dz / 2);
   m.rotation.y = Math.atan2(dx, dz);
   addEffect(m, 0.18);
@@ -2010,13 +2009,14 @@ function fireBrawler() {
   const spread = f.spread * run.spreadMul;
   const boost = overdrive > 0 ? 1.6 : 1;
   const full = 1 + run.fullDamage * frac;                      // PRESSURE POINT: the fuller the mag, the harder it hits
+  const weak = weakT > 0 ? 0.75 : 1;                           // the wrecker's sap
   for (let i = 0; i < pellets; i++) {
     const offset = pellets > 1 ? (i / (pellets - 1) - 0.5) * spread : (random() - 0.5) * spread;
     const a = aim + offset;
     spawnShot({
       x: hero.x + Math.sin(a) * 0.2, z: hero.z + Math.cos(a) * 0.2,
       dx: Math.sin(a), dz: Math.cos(a),
-      speed: f.speed, damage: f.damage * boost * run.damageMul * full,
+      speed: f.speed, damage: f.damage * boost * run.damageMul * full * weak,
       range: f.range * run.rangeMul, size: f.size * run.sizeMul, from: 'player', volley, ammoFrac: frac,
       pierce: run.railPierce + (run.muts.has('pierce') ? 1 : 0),
       explosive: f.explosive, lob: f.lob,
@@ -2288,7 +2288,10 @@ function killEnemy(e) {
   chargeSuper(0.015);
   if (run.killHeal) healPlayer(run.killHeal);
   if (run.killHealPct > 0) healPlayer(maxHp() * run.killHealPct);
-  if (run.killReset) dashCharges = Math.min(DASH_CHARGES, dashCharges + 1);   // KILL CHAIN
+  if (run.killReset && dashCharges < DASH_CHARGES) {          // KILL CHAIN
+    dashCharges++;
+    ringFx(hero.x, hero.z, PALETTE.cyan, 0.25, 1.8);
+  }
   gainAmmo(run.killAmmo);                                     // a takedown refills a pip on the spot
   if (run.deathBlast) {                                       // AFTERSHOCK: the garden flinches
     for (const o of enemies) {
@@ -2298,6 +2301,8 @@ function killEnemy(e) {
       o.x += ux * 2;
       o.z += uz * 2;
       o.slowT = Math.max(o.slowT, 0.8);
+      burst(o.x, o.z, 4, 'ghost');                           // you can see who it shoved
+      ringFx(o.x, o.z, PALETTE.yellow, 0.25, 1.4);
     }
     ringFx(e.x, e.z, PALETTE.yellow, 0.3, 4.4);
     shake = Math.max(shake, 0.2);
@@ -2306,7 +2311,6 @@ function killEnemy(e) {
     for (const off of [-0.7, 0.7]) spawnEnemy('mite', e.x + off, e.z + off * 0.5);
   }
   if (e.type === 'boss' && !enemies.some(o => o.type === 'boss')) endBossArena();   // the spell breaks with the last Warden
-  if (e.type === 'mimic' && random() < 0.5) dropChest(e.x, e.z, 1);   // it was a chest, after all
   if (e.type === 'brute') { if (random() < 0.5) dropChest(e.x, e.z, 1); }
   else if (e.type === 'boss') dropChest(e.x, e.z, 1);
   else if (e.elite && random() < 0.28) dropChest(e.x, e.z, 1);
@@ -2319,6 +2323,14 @@ function healPlayer(amount) {
   if (got > 1) floatText(`+${Math.round(got)}`, PALETTE.green, hero.x, hero.z, 'heal');
 }
 
+function weakenPlayer(seconds) {
+  weakT = Math.max(weakT, seconds);
+  ringFx(hero.x, hero.z, PALETTE.muted, 0.4, 3);
+  burst(hero.x, hero.z, 10, 'ghost');
+  floatText('WEAKENED', PALETTE.muted, hero.x, hero.z);
+  sound(180, 0.2, 'sawtooth', 90, 0.06);
+}
+
 function hurtPlayer(amount) {
   if (hero.hp <= 0) return;
   if (dashT > 0) {                                           // a dash slips through attacks entirely
@@ -2328,6 +2340,7 @@ function hurtPlayer(amount) {
   if (shieldT > 0) amount *= 0.45;                          // Bloom shrugs off the worst of it
   hero.hp -= amount;
   if (shieldT > 0 && run.reflect > 0) {                     // THORNSKIN: the shell bites back
+    ringFx(hero.x, hero.z, PALETTE.green, 0.25, 2.2);
     for (const o of [...enemies]) {
       if (Math.hypot(o.x - hero.x, o.z - hero.z) < 3) hurtEnemy(o, amount * run.reflect);
     }
@@ -2352,7 +2365,10 @@ function hurtPlayer(amount) {
 function castSuper() {
   superCharge = 0;
   superReadyPrev = false;
-  if (run.superReset) dashCharges = DASH_CHARGES;              // SUPER CONDUCTOR
+  if (run.superReset) {                                       // SUPER CONDUCTOR
+    if (dashCharges < DASH_CHARGES) ringFx(hero.x, hero.z, PALETTE.cyan, 0.3, 2.4);
+    dashCharges = DASH_CHARGES;
+  }
   const S = (1 + waveRamp() * 1.5) * (1 + run.superDamage);   // supers outrun the garden, and keep meaning
   shake = Math.max(shake, 0.9);
   fovPunch = 9;                                             // the camera leans in for the payoff
@@ -2448,11 +2464,11 @@ function castSuper() {
   } else if (brawler.id === 'jolt') {
     // OVERDRIVE: the storm comes on, and arcs through everything nearby
     overdrive = (6.5 + run.overdriveBonus) * (1 + run.superDuration);
-    const targets = [...enemies].sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) - Math.hypot(b.x - hero.x, b.z - hero.z)).slice(0, 6);
+    const targets = [...enemies].sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) - Math.hypot(b.x - hero.x, b.z - hero.z)).slice(0, 4);
     for (const e of targets) {
-      if (Math.hypot(e.x - hero.x, e.z - hero.z) > 7) continue;
+      if (Math.hypot(e.x - hero.x, e.z - hero.z) > 6) continue;
       chainFx(hero.x, hero.z, e.x, e.z);
-      hurtEnemy(e, 900 * S * run.damageMul);
+      hurtEnemy(e, 650 * S * run.damageMul);
     }
     ringFx(hero.x, hero.z, brawler.color, 0.5, 3.2);
     ringFx(hero.x, hero.z, PALETTE.foreground, 0.35, 1.8);
@@ -2574,7 +2590,7 @@ function spawnEnemy(type, atX, atZ) {
     avoid: 0, avoidT: 0, braceT: 2, bracing: false, dashT: 0, dashCd: 1.5, windT: 0,
     stunT: 0, chargeT: 0, slamT: 0, slamCd: 3, summonT: 3 + random() * 2, burstLeft: 0, burstT: 0,
     auraT: 2, aimY: 0, wallT: 3 + random() * 2, volleyT: 8,
-    awake: false, stealthT: 1.4, hidden: false, lifeT: 6,
+    stealthT: 1.4, hidden: false, lifeT: 6,
   };
   enemies.push(e);
   if (type !== 'phantom') {
@@ -3026,19 +3042,16 @@ function updateEnemies(dt) {
         moveAmt = dist < 3 ? -0.5 : dist > 6 ? 1 : 0;
         break;
       }
-      case 'mimic': {
-        if (!e.awake) {                                     // it sits there like a chest, until you come close
-          moveAmt = 0;
-          if (dist < 2.8) {
-            e.awake = true;
-            e.speed *= 1.2;
-            e.mesh.userData.lid.rotation.x = -0.9;
-            ringFx(e.x, e.z, PALETTE.yellow, 0.4, 2.4);
-            noise(0.3, 0.25, 500);
-            sound(160, 0.3, 'sawtooth', 60, 0.1);
-            shake = Math.max(shake, 0.2);
-          }
+      case 'wrecker': {
+        e.wallT -= dt;
+        if (e.wallT <= 0) {                                  // it smashes cover, opening the garden up
+          e.wallT = 6;
+          const near = WALLS.filter(w => w.mesh && !w.broken && Math.hypot(w.x - e.x, w.z - e.z) < 8);
+          if (near.length) breakWall(near[Math.floor(random() * near.length)], 7);
+          ringFx(e.x, e.z, PALETTE.muted, 0.35, 2.4);
+          noise(0.25, 0.2, 400);
         }
+        moveAmt = dist < 3 ? 0.4 : 1;
         break;
       }
       case 'illusionist': {
@@ -3060,7 +3073,11 @@ function updateEnemies(dt) {
             spawnEnemy('phantom', clamp(hero.x + Math.sin(a) * 4, -ARENA_X + 1, ARENA_X - 1), clamp(hero.z + Math.cos(a) * 4, -ARENA_Z + 1, ARENA_Z - 1));
           }
           doubtT = Math.max(doubtT, 2.5);                    // the world wobbles, and it costs you tempo
+          chainFx(e.x, e.z, hero.x, hero.z, PALETTE.magenta); // you can see where it comes from
+          ringFx(e.x, e.z, PALETTE.magenta, 0.45, 2.6);
           ringFx(hero.x, hero.z, PALETTE.magenta, 0.4, 3);
+          screenFlash('var(--magenta)', 0.16, 380);
+          for (let i = 0; i < 3; i++) floatText('?', PALETTE.magenta, hero.x + (random() - 0.5) * 2.4, hero.z + (random() - 0.5) * 2.4);
           sound(620, 0.3, 'sine', 310, 0.05);
         }
         moveAmt = dist < 5 ? -0.4 : dist > 8 ? 0.8 : 0;
@@ -3186,7 +3203,7 @@ function updateEnemies(dt) {
     }
 
     // Nothing in the garden just stands there: hold-distance bots circle-strafe instead.
-    if (moveAmt === 0 && e.stunT <= 0 && e.dashT <= 0 && e.windT <= 0 && e.chargeT <= 0 && e.slamT <= 0 && !(e.type === 'mimic' && !e.awake)) {
+    if (moveAmt === 0 && e.stunT <= 0 && e.dashT <= 0 && e.windT <= 0 && e.chargeT <= 0 && e.slamT <= 0) {
       const side = Math.sin(performance.now() / 1400 + e.x * 3) >= 0 ? 1 : -1;
       mvx = -uz * side;
       mvz = ux * side;
@@ -3235,6 +3252,7 @@ function updateEnemies(dt) {
     if (dist < e.radius + hero.radius + 0.12 && e.touchT <= 0 && e.damage > 0) {
       e.touchT = 0.9;
       hurtPlayer(e.dashT > 0 ? e.damage * 1.6 : e.damage);
+      if (e.type === 'wrecker') weakenPlayer(3);             // its blow leaves you soft for a moment
       if (state !== 'playing') return;
     }
   }
@@ -3356,6 +3374,7 @@ function reset() {
   dashCd = 0;
   dashCharges = DASH_CHARGES;
   doubtT = 0;
+  weakT = 0;
   pressure = 0;
   pressureWarned = false;
   $('pressure').classList.remove('show', 'danger');
@@ -3481,7 +3500,7 @@ function update(dt) {
     if (!analog) { mx /= len; mz /= len; }
   }
   const speed = brawler.speed * run.speedMul * (1 + (run.fullSpeed - 1) * ammoFrac()) * (overdrive > 0 ? 1.45 : 1)
-    * (rootT > 0 ? 0.3 : 1);
+    * (rootT > 0 ? 0.3 : 1) * (weakT > 0 ? 0.85 : 1);
 
   // ---- dash: three short bursts, each with a breath of invulnerability
   if (dashT > 0) {
@@ -3512,6 +3531,7 @@ function update(dt) {
   // ---- aim at the cursor
   aim = aimPoint().angle;
   if (doubtT > 0) doubtT = Math.max(0, doubtT - dt);
+  if (weakT > 0) weakT = Math.max(0, weakT - dt);
 
   // ---- shoot, reload by landing hits, super
   shotT -= dt;
@@ -3620,12 +3640,12 @@ function draw(dt) {
     fill.scale.x = Math.max(0.001, ratio * bw);
     fill.position.x = -(1 - ratio) * bw / 2;
     if ((e.type === 'turret' || e.type === 'cannoneer') && e.mesh.userData.barrel) e.mesh.userData.barrel.rotation.y = e.aimY;
-    if (e.type === 'mimic') {                                 // no bar over a "chest", until it wakes
-      e.mesh.userData.track.visible = e.awake;
-      fill.visible = e.awake;
+    if (e.type === 'illusionist' && e.mesh.userData.halo) e.mesh.userData.halo.rotation.z += vdt * 2.2;
+    if (e.type === 'phantom') {                              // hallucinations shimmer, half there
+      e.mesh.scale.multiplyScalar(0.97 + Math.sin(performance.now() / 90 + e.x) * 0.04);
     }
     if (e.hpTag) {                                           // the number over the bar
-      const showTag = !(e.type === 'mimic' && !e.awake) && !(e.type === 'spy' && e.hidden);
+      const showTag = !(e.type === 'spy' && e.hidden);
       if (!showTag) e.hpTag.style.display = 'none';
       else {
         _proj.set(e.x, 1.32 * (e.size || 1) + (e.type === 'boss' ? 0.5 : 0), e.z).project(camera);
@@ -3680,6 +3700,7 @@ function draw(dt) {
   }
 
   // ---- HUD
+  $('doubt').style.opacity = doubtT > 0 ? String(0.35 + Math.sin(performance.now() / 100) * 0.15) : '0';
   document.body.classList.toggle('ingame', state === 'playing' && !cardsOpen);   // no OS cursor mid-fight
   $('touch').classList.toggle('on', isTouch && state === 'playing' && !cardsOpen);
   if (isTouch) $('btnSuper').classList.toggle('ready', superCharge >= 1);
