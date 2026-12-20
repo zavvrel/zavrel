@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="/game/icon.svg" type="image/svg+xml">
   <title>Thornbrawl</title>
 <meta name="description" content="A top-down arena brawler: pick a brawler and outlast the garden waves">
@@ -98,6 +98,36 @@
   #board .boardRow { justify-content: flex-end; gap: 8px; }
   .boardRow.me { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .boardRow b { font-weight: 700; }
+  /* touch controls: twin sticks, only on touch screens */
+  #touch { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 4; touch-action: none; }
+  body.touch #touch.on { display: block; }
+  #stickBase { position: fixed; width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--foreground) 25%, transparent); background: color-mix(in srgb, var(--background) 35%, transparent); display: none; pointer-events: none; }
+  #stickBase.on { display: block; }
+  #stickKnob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 55%, transparent); border: 2px solid color-mix(in srgb, var(--accent) 85%, transparent); }
+  .touchBtn { position: fixed; pointer-events: auto; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--foreground) 28%, transparent); background: color-mix(in srgb, var(--background) 55%, transparent); color: var(--foreground); font: inherit; font-size: 11px; letter-spacing: 1px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .touchBtn:active { background: color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+  #btnDash { right: calc(22px + env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); width: 62px; height: 62px; }
+  #btnSuper { right: calc(96px + env(safe-area-inset-right)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 74px; height: 74px; }
+  #btnSuper.ready { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent); }
+  #btnPause { right: calc(16px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); width: 40px; height: 40px; font-size: 13px; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 6; place-items: center; background: color-mix(in srgb, var(--background) 82%, transparent); font-size: 15px; letter-spacing: 2px; text-align: center; pointer-events: none; padding: 20px; }
+  @media (orientation: portrait) { body.touch.ingame #rotate { display: grid; } }
+  @media (max-width: 700px) {
+    .screen h1 { font-size: 38px; letter-spacing: 2px; }
+    .screen > div { padding: 18px 14px; max-width: 96vw; }
+    .screen p { font-size: 14px; }
+    .card { width: 104px; padding: 7px 7px 6px; }
+    .card .blurb { display: none; }
+    .card h2 { font-size: 13px; }
+    .card .disc { width: 32px; height: 32px; font-size: 15px; }
+    #brawlers { gap: 8px; }
+    #cardRow { flex-wrap: wrap; gap: 8px; }
+    .pick { width: 150px; min-height: 120px; padding: 10px; }
+    #bindList { grid-template-columns: 1fr; }
+    #help table { font-size: 13px; border-spacing: 8px 4px; }
+    #board { width: 150px; font-size: 10px; }
+    #playerHud { width: min(270px, 60vw); }
+  }
   @media (max-height: 840px) {
     .screen h1 { font-size: 50px; margin-bottom: 10px; }
     #brawlers { gap: 10px; margin: 12px auto 6px; }
@@ -152,6 +182,13 @@
 <div id="gloom"></div>
 <div id="flash"></div>
 <div id="labels"></div>
+<div id="touch">
+  <div id="stickBase"><div id="stickKnob"></div></div>
+  <button id="btnDash" class="touchBtn">DASH</button>
+  <button id="btnSuper" class="touchBtn">SUPER</button>
+  <button id="btnPause" class="touchBtn">II</button>
+</div>
+<div id="rotate">Turn your phone sideways<br><span class="dim">the garden is wider than it is tall</span></div>
 <div id="playerHud">
   <div id="brawlerName" class="dim"></div>
   <div id="hpTrack"><div id="hpFill"></div><span id="hpNum"></span></div>
@@ -397,7 +434,10 @@ const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(
 const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
 const isMouseHeld = (button = 0) => _heldButtons.has(button);
 renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
-renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _heldButtons.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'touch') return;                 // touch fires from the aim stick instead
+  _clicks.add(event.button); _stepClicks.add(event.button); _heldButtons.add(event.button); _unlockSound();
+});
 addEventListener('pointerup', event => _heldButtons.delete(event.button));
 addEventListener('pointercancel', () => _heldButtons.clear());
 addEventListener('blur', () => _heldButtons.clear());
@@ -410,6 +450,87 @@ function pick(objects) {
 function pickPlane(y = 0) {
   _raycaster.setFromCamera(pointer, camera);
   return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Touch screens get twin sticks instead of keys and mouse. #touch=1 forces them on for testing.
+const isTouch = navigator.maxTouchPoints > 0 || launchParam('touch') !== null;
+let touchMove = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
+let touchAim = { active: false, id: null, x: 0, z: 0 };
+let touchFire = false, touchDash = false, touchSuper = false;
+
+function aimAt(cx, cy) {
+  pointer.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  const p = pickPlane(0.44);
+  if (p) { touchAim.x = p.x; touchAim.z = p.z; }
+}
+
+// A light pull toward the bot nearest your thumb, so a thumb is not a handicap.
+function touchAssist(angle) {
+  let bestDiff = null, bestScore = Infinity;
+  for (const e of enemies) {
+    const d = Math.hypot(e.x - hero.x, e.z - hero.z);
+    if (d > 9) continue;
+    const a = Math.atan2(e.x - hero.x, e.z - hero.z);
+    let diff = a - angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) > 0.4) continue;
+    const score = Math.abs(diff) + d * 0.02;
+    if (score < bestScore) { bestScore = score; bestDiff = diff; }
+  }
+  return bestDiff === null ? angle : angle + bestDiff * 0.6;
+}
+
+function clearTouch() {
+  touchMove = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
+  touchAim = { active: false, id: null, x: 0, z: 0 };
+  touchFire = touchDash = touchSuper = false;
+  $('stickBase').classList.remove('on');
+}
+
+function setupTouch() {
+  const el = renderer.domElement, base = $('stickBase'), knob = $('stickKnob');
+  el.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' || state !== 'playing' || cardsOpen) return;
+    if (event.clientX < innerWidth * 0.45 && touchMove.id === null) {
+      touchMove = { active: true, id: event.pointerId, ox: event.clientX, oy: event.clientY, x: 0, y: 0 };
+      base.classList.add('on');
+      base.style.left = `${event.clientX}px`;
+      base.style.top = `${event.clientY}px`;
+      knob.style.transform = 'translate(0,0)';
+    } else if (touchAim.id === null) {
+      touchAim = { active: true, id: event.pointerId, x: 0, z: 0 };
+      touchFire = true;
+      aimAt(event.clientX, event.clientY);
+    }
+  });
+  addEventListener('pointermove', event => {
+    if (event.pointerId === touchMove.id) {
+      let dx = event.clientX - touchMove.ox, dy = event.clientY - touchMove.oy;
+      const max = 52, len = Math.hypot(dx, dy);
+      if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+      touchMove.x = dx / max;
+      touchMove.y = dy / max;
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    } else if (event.pointerId === touchAim.id) {
+      aimAt(event.clientX, event.clientY);
+    }
+  });
+  const release = event => {
+    if (event.pointerId === touchMove.id) {
+      touchMove = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
+      base.classList.remove('on');
+    }
+    if (event.pointerId === touchAim.id) {
+      touchAim = { active: false, id: null, x: 0, z: 0 };
+      touchFire = false;
+    }
+  };
+  addEventListener('pointerup', release);
+  addEventListener('pointercancel', release);
+  $('btnDash').addEventListener('pointerdown', event => { event.preventDefault(); touchDash = true; });
+  $('btnSuper').addEventListener('pointerdown', event => { event.preventDefault(); touchSuper = true; });
+  $('btnPause').addEventListener('pointerdown', event => { event.preventDefault(); show('paused'); });
 }
 
 // Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
@@ -897,6 +1018,15 @@ function waveRamp() {
 
 // The world point under the cursor, clamped to the weapon's reach.
 function aimPoint() {
+  if (touchAim.active) {                                    // a thumb on the right half is the cursor
+    let dx = touchAim.x - hero.x, dz = touchAim.z - hero.z;
+    let len = Math.hypot(dx, dz);
+    if (len < 0.01) { dx = Math.sin(aim); dz = Math.cos(aim); len = 1; }
+    const max = Math.max(2, brawler.fire.range * run.rangeMul * 1.15);
+    const dist = Math.min(len, max);
+    const angle = touchAssist(Math.atan2(dx, dz));
+    return { x: hero.x + Math.sin(angle) * dist, z: hero.z + Math.cos(angle) * dist, angle, dist, cursor: Math.min(len, 26) };
+  }
   const p = pickPlane(0.44);                                // the plane the crosshair actually floats on, so it sits dead under the mouse
   let dx = p ? p.x - hero.x : Math.sin(aim);
   let dz = p ? p.z - hero.z : Math.cos(aim);
@@ -1269,6 +1399,10 @@ function build() {
   });
   renderBoard();
   syncBoard();
+
+  // ---- touch screens: twin sticks instead of keys and mouse
+  document.body.classList.toggle('touch', isTouch);
+  if (isTouch) setupTouch();
   buildMapTabs();
   paintMap();
 
@@ -3284,9 +3418,17 @@ function update(dt) {
   // ---- move
   let mx = (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0);
   let mz = (isHeld('down') ? 1 : 0) - (isHeld('up') ? 1 : 0);
+  let analog = 0;
+  if (touchMove.active) {                                   // the left thumb stick, analog
+    const mag = Math.hypot(touchMove.x, touchMove.y);
+    if (mag > 0.15) { mx = touchMove.x; mz = touchMove.y; analog = Math.min(1, mag); }
+  }
   const len = Math.hypot(mx, mz);
   heroMoving = len > 0;
-  if (len > 0) { mx /= len; mz /= len; facing = Math.atan2(mx, mz); }
+  if (len > 0) {
+    facing = Math.atan2(mx, mz);
+    if (!analog) { mx /= len; mz /= len; }
+  }
   const speed = brawler.speed * run.speedMul * (1 + (run.fullSpeed - 1) * ammoFrac()) * (overdrive > 0 ? 1.45 : 1)
     * (rootT > 0 ? 0.3 : 1);
 
@@ -3296,7 +3438,7 @@ function update(dt) {
     hero.x += dashX * DASH_SPEED * dt;
     hero.z += dashZ * DASH_SPEED * dt;
     if (random() < 0.4) burst(hero.x, hero.z, 1, 'ghost');
-  } else if ((wasClicked(2) || wasPressed('dash')) && dashCharges > 0) {
+  } else if ((wasClicked(2) || wasPressed('dash') || touchDash) && dashCharges > 0) {
     dashCharges--;
     if (dashCd <= 0) dashCd = DASH_RECHARGE;
     dashT = DASH_TIME;
@@ -3312,6 +3454,7 @@ function update(dt) {
     dashCd -= dt * run.dashCdMul;
     if (dashCd <= 0) { dashCharges++; dashCd = DASH_RECHARGE; }
   }
+  touchDash = false;
   collideCircle(hero);
   clampArena(hero);
 
@@ -3321,12 +3464,13 @@ function update(dt) {
 
   // ---- shoot, reload by landing hits, super
   shotT -= dt;
-  if ((wasClicked(0) || wasPressed('action') || isMouseHeld(0) || isHeld('action')) && shotT <= 0 && ammo > 0) {
+  if ((wasClicked(0) || wasPressed('action') || isMouseHeld(0) || isHeld('action') || touchFire) && shotT <= 0 && ammo > 0) {
     fireBrawler();
     shotT = brawler.fire.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1) * (doubtT > 0 ? 1.25 : 1);
   }
   if (ammo === 0) addAmmo(dt / (AMMO_DRY * run.dryMul));     // the empty pip creeps back, so you are never stuck
-  if (wasPressed('super') && superCharge >= 1) castSuper();
+  if ((wasPressed('super') || touchSuper) && superCharge >= 1) castSuper();
+  touchSuper = false;
 
   // ---- health regen after a quiet moment
   sinceHit += dt;
@@ -3486,6 +3630,8 @@ function draw(dt) {
 
   // ---- HUD
   document.body.classList.toggle('ingame', state === 'playing' && !cardsOpen);   // no OS cursor mid-fight
+  $('touch').classList.toggle('on', isTouch && state === 'playing' && !cardsOpen);
+  if (isTouch) $('btnSuper').classList.toggle('ready', superCharge >= 1);
   $('playerHud').classList.toggle('show', inRound);
   $('ammoDeck').classList.toggle('show', inRound);
   if (inRound) {
@@ -3557,6 +3703,7 @@ $('best').textContent = best === null ? '—' : formatScore(best);
 
 function show(next) {
   state = next;
+  if (next !== 'playing') { clearTouch(); editingBind = null; }
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
 }
 
