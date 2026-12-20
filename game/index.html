@@ -910,8 +910,6 @@ const UPGRADES = [
     apply: () => { run.fullSpeed *= 1.1; } },
   { id: 'overflow', name: 'OVERFLOW', desc: 'Landing hits charges your super faster with more ammo.', rarity: 'rare', max: 1,
     apply: () => { run.overflow = true; } },
-  { id: 'aftershock', name: 'AFTERSHOCK', desc: 'Every second takedown blasts nearby bots backwards.', rarity: 'rare', max: 1,
-    apply: () => { run.deathBlast = true; } },
 
   { id: 'pierce', name: 'PIERCING THORN', desc: 'Shots pass through one more bot.', rarity: 'epic', max: 1,
     apply: () => { run.muts.add('pierce'); } },
@@ -1142,13 +1140,13 @@ function newRun() {
     damageMul: 1, fireRateMul: 1, speedMul: 1, maxHpBonus: 0, rangeMul: 1, sizeMul: 1,
     superRateMul: 1, lifesteal: brawler.lifesteal ?? 0, crit: 0, pelletsBonus: 0, spreadMul: 1, killHeal: 0,
     explodeRadius: 1, explodeDamage: 0.5, chainJumps: 1, prism: false,
-    drainMul: 1, dryMul: 1, killAmmo: 1, overflow: false, fullSpeed: 1, pickupRange: 1, deathBlast: false,
+    drainMul: 1, dryMul: 1, killAmmo: 1, overflow: false, fullSpeed: 1, pickupRange: 1,
     parryCdMul: 1, parryWindow: 0, pointBlank: 0, railPierce: 0, focusCdMul: 1, focusWindow: 0, focusPierce: false,
     overdriveBonus: 0, quickRefund: 0, gripChance: 0, hits: 0, popCdMul: 1, popDamage: 0.6, clusterPods: false,
     riposteCdMul: 1, riposteCounter: 1, rushHeal: 0, killHealPct: 0, bloomBonus: 0, reflect: 0, bloomPush: 0,    regenBoost: 1, execute: false, lastStand: false, momentum: 0, killReset: false, superReset: false,
     slowField: 0, cardCount: 3, dashCdMul: 1, fullDamage: 0, superDamage: 0, superHeal: 0, superDuration: 0,
     superRadius: 0, superRoot: 0, poisonShots: false, frostNova: false, longShot: 0, secondChance: false,
-    speedMulShot: 1, blastCount: 0,
+    speedMulShot: 1,
     bounceBonus: 0, superShield: 0, firstBlood: 0, chestHeal: 0, retaliate: 0, dashCharge: false,
     poisonBoost: 0, critHeal: 0, comboHold: 0, scoreMul: 0, lastDitch: false, healMul: 1,
     owned: [], muts: new Set(),
@@ -1561,9 +1559,9 @@ function build() {
   // ---- input the frame doesn't cover: card picks and the browser's own menu
   addEventListener('contextmenu', event => event.preventDefault());   // no browser menu mid-fight
   addEventListener('keydown', event => {
-    if (!cardsOpen) return;
-    const pick = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[event.code];
-    if (pick !== undefined) chooseCard(pick);
+    if (!cardsOpen || event.repeat) return;
+    const pick = /^(?:Digit|Numpad)([1-4])$/.exec(event.code);
+    if (pick) chooseCard(Number(pick[1]) - 1);
   });
 
   // ---- the Esc menu: leave the round, or rebind a key
@@ -1954,7 +1952,7 @@ function openCards() {
     return;
   }
   cardsOpen = true;
-  $('cardHint').innerHTML = `Pick one · ${cardChoices.map((_, i) => `<span class="key">${i + 1}</span>`).join(' ')} or click`;
+  $('cardHint').innerHTML = isTouch ? 'Tap a card to choose' : `Pick one · ${cardChoices.map((_, i) => `<span class="key">${i + 1}</span>`).join(' ')} or click`;
   $('cardRow').innerHTML = cardChoices.map((u, i) => `
     <button class="pick ${u.rarity}" data-i="${i}">
       <span class="num">${i + 1}</span>
@@ -2420,21 +2418,6 @@ function killEnemy(e) {
     ringFx(hero.x, hero.z, PALETTE.cyan, 0.25, 1.8);
   }
   gainAmmo(run.killAmmo);                                     // a takedown refills a pip on the spot
-  if (run.deathBlast && ++run.blastCount % 2 === 0) {         // AFTERSHOCK: every second takedown flinches the garden
-    for (const o of enemies) {
-      const d = Math.hypot(o.x - e.x, o.z - e.z);
-      if (d >= 5) continue;
-      const ux = (o.x - e.x) / (d || 1), uz = (o.z - e.z) / (d || 1);
-      o.kbX = ux * 11;                                        // a real shove, eased out over a moment
-      o.kbZ = uz * 11;
-      o.kbT = 0.26;
-      o.slowT = Math.max(o.slowT, 0.8);
-      burst(o.x, o.z, 4, 'ghost');
-      ringFx(o.x, o.z, PALETTE.yellow, 0.25, 1.4);
-    }
-    ringFx(e.x, e.z, PALETTE.yellow, 0.3, 4.4);
-    shake = Math.max(shake, 0.2);
-  }
   if (run.frostNova) {                                       // FROST NOVA: the garden goes cold around a kill
     ringFx(e.x, e.z, PALETTE.cyan, 0.3, 3.4);
     for (const o of enemies) if (Math.hypot(o.x - e.x, o.z - e.z) < 4) o.slowT = Math.max(o.slowT, 1.5);
