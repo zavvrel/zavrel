@@ -550,7 +550,8 @@ const ENEMY_TYPES = {
   hexer:    { hp: 480,  speed: 2.4, radius: 0.38, touch: 100, color: PALETTE.magenta },
   mason:    { hp: 1100, speed: 1.6, radius: 0.50, touch: 260, color: PALETTE.muted },
   mimic:    { hp: 900,  speed: 3.4, radius: 0.42, touch: 300, color: PALETTE.yellow },
-  illusionist: { hp: 700, speed: 2.6, radius: 0.42, touch: 140, color: PALETTE.magenta },
+  illusionist: { hp: 700, speed: 2.6, radius: 0.42, touch: 140, color: PALETTE.magenta,
+              ranged: { damage: 150, speed: 6.5, range: 10, cooldown: 2.4, size: 0.16 } },
   trapper:  { hp: 900,  speed: 2.2, radius: 0.46, touch: 180, color: PALETTE.orange },
   pyro:     { hp: 700,  speed: 2.3, radius: 0.42, touch: 140, color: PALETTE.orange,
               ranged: { damage: 220, speed: 7, range: 10, cooldown: 2.6, size: 0.2 } },
@@ -713,7 +714,7 @@ const UPGRADES = [
     apply: () => { run.pelletsBonus += 1; run.spreadMul *= 1.25; } },
   { id: 'fulltank', name: 'FULL TANK', desc: 'Move faster with more ammo, up to +10%.', rarity: 'rare', max: 2,
     apply: () => { run.fullSpeed *= 1.1; } },
-  { id: 'overflow', name: 'OVERFLOW', desc: 'Hits while your ammo is full charge your super.', rarity: 'rare', max: 1,
+  { id: 'overflow', name: 'OVERFLOW', desc: 'Landing hits charges your super faster with more ammo.', rarity: 'rare', max: 1,
     apply: () => { run.overflow = true; } },
   { id: 'aftershock', name: 'AFTERSHOCK', desc: 'Takedowns blast every nearby bot backwards.', rarity: 'rare', max: 1,
     apply: () => { run.deathBlast = true; } },
@@ -1615,8 +1616,12 @@ function drawCards() {
   for (const id of run.owned) counts[id] = (counts[id] || 0) + 1;
   let pool = UPGRADES.filter(u => (counts[u.id] ?? 0) < (u.max ?? 1) && (!u.need || (counts[u.need] ?? 0) > 0) && (!u.brawler || u.brawler === brawler.id));
   const choices = [];
+  const lucky = wave < 10;                                  // early chests are a little kinder; wave 10 onward is normal
   while (choices.length < run.cardCount && pool.length) {
-    const weights = pool.map(u => u.weight ?? { common: 5, rare: 3, epic: 1.2 }[u.rarity] ?? 1);
+    const weights = pool.map(u => {
+      const base = u.weight ?? { common: 5, rare: 3, epic: 1.2 }[u.rarity] ?? 1;
+      return lucky ? base * ({ common: 0.6, rare: 2.2, epic: 3 }[u.rarity] ?? 1) : base;
+    });
     const total = weights.reduce((a, b) => a + b, 0);
     let roll = random() * total, idx = 0;
     while (idx < pool.length - 1 && roll > weights[idx]) { roll -= weights[idx]; idx++; }
@@ -1799,6 +1804,7 @@ function spawnShot(o) {
     child: o.child ?? false,
     trail: o.trail ?? false, trailT: 0.12,
     volley: o.volley ?? -1, refunded: false,
+    ammoFrac: o.ammoFrac ?? ammoFrac(),                      // the magazine at the moment of firing, for ammo-scaled effects
     returning: false,
     hitSet: new Set(),
   };
@@ -1826,7 +1832,7 @@ function fireBrawler() {
       x: hero.x + Math.sin(a) * 0.2, z: hero.z + Math.cos(a) * 0.2,
       dx: Math.sin(a), dz: Math.cos(a),
       speed: f.speed, damage: f.damage * boost * run.damageMul * full,
-      range: f.range * run.rangeMul, size: f.size * run.sizeMul, from: 'player', volley,
+      range: f.range * run.rangeMul, size: f.size * run.sizeMul, from: 'player', volley, ammoFrac: frac,
       pierce: run.railPierce + (run.muts.has('pierce') ? 1 : 0),
       explosive: f.explosive, lob: f.lob,
     });
@@ -1875,7 +1881,7 @@ function hitEnemy(e, s) {
     refundedVolley = s.volley;
     addAmmo(refundPerShot());
   }
-  if (ammo >= 3 && run.overflow) chargeSuper(brawler.charge * 4);
+  if (run.overflow) chargeSuper(brawler.charge * 4 * s.ammoFrac);   // OVERFLOW: the more ammo, the more charge
   if (run.lifesteal > 0) healPlayer(dmg * run.lifesteal);
   if (s.poison) { e.poisonT = 3; e.poisonDps = Math.max(e.poisonDps, dmg * 0.16); }
   if (s.frost) e.slowT = 1.5;
@@ -2852,6 +2858,16 @@ function updateEnemies(dt) {
       }
       case 'illusionist': {
         e.summonT -= dt;
+        e.shotT -= dt;
+        const canSee = !heroHidden && dist < 10 && !lineHitsWall(e.x, e.z, hero.x, hero.z);
+        if (canSee && e.shotT <= 0) {                        // a fan of mirror shards
+          e.shotT = 2.4;
+          const base = Math.atan2(ux, uz);
+          for (const off of [-0.26, 0, 0.26]) {
+            enemyShot(e, Math.sin(base + off), Math.cos(base + off), { damage: e.rangedDamage, speed: 6.5, size: 0.16 });
+          }
+          sound(760, 0.2, 'sine', 380, 0.04);
+        }
         if (e.summonT <= 0) {
           e.summonT = 5;
           for (let i = 0; i < 2; i++) {
