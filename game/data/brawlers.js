@@ -1,0 +1,92 @@
+import { PALETTE } from '../core/theme.js';
+const BRAWLERS = [
+  {
+    id: 'grizz', name: 'GRIZZ', role: 'BRUISER', blurb: 'Shotgun spread. Huge health.',
+    hp: 5600, speed: 5.4, radius: 0.55, reload: 1.5, charge: 0.005, superName: 'SHOCKWAVE',
+    color: PALETTE.orange, trim: PALETTE.red,
+    fire: { cooldown: 0.7, pellets: 5, spread: 0.42, damage: 240, speed: 16, range: 7, size: 0.15 },
+    stats: { hp: 0.95, speed: 0.55, range: 0.4 },
+  },
+  {
+    id: 'pip', name: 'PIP', role: 'MARKSMAN', blurb: 'One long needle. Fragile.',
+    hp: 3300, speed: 5.8, radius: 0.45, reload: 1.7, charge: 0.02, superName: 'RAIL SHOT',
+    color: PALETTE.cyan, trim: PALETTE.blue,
+    fire: { cooldown: 0.62, pellets: 1, spread: 0, damage: 760, speed: 26, range: 13, size: 0.12 },
+    stats: { hp: 0.45, speed: 0.7, range: 0.95 },
+  },
+  {
+    id: 'jolt', name: 'JOLT', role: 'SKIRMISHER', blurb: 'A steady stream of trouble.',
+    hp: 3900, speed: 6.0, radius: 0.45, reload: 1.2, charge: 0.006, superName: 'OVERDRIVE',
+    color: PALETTE.yellow, trim: PALETTE.magenta,
+    fire: { cooldown: 0.18, pellets: 1, spread: 0.06, damage: 200, speed: 22, range: 9, size: 0.1 },
+    stats: { hp: 0.6, speed: 0.75, range: 0.6 },
+  },
+  {
+    id: 'cinder', name: 'CINDER', role: 'BOMBER', blurb: 'Lobs seed pods that burst.',
+    hp: 3800, speed: 5.3, radius: 0.45, reload: 1.5, charge: 0.02, superName: 'METEOR FALL',
+    color: PALETTE.orange, trim: PALETTE.magenta,
+    fire: { cooldown: 0.8, pellets: 1, spread: 0, damage: 430, speed: 13, range: 9.5, size: 0.2, explosive: true, lob: true },
+    stats: { hp: 0.5, speed: 0.6, range: 0.7 },
+    explodeMul: 2.4,
+  },
+  {
+    id: 'thorn', name: 'THORN', role: 'RUSHER', blurb: 'Three claws, point blank.',
+    hp: 4500, speed: 6.2, radius: 0.5, reload: 1.4, charge: 0.005, superName: 'BULL RUSH',
+    color: PALETTE.red, trim: PALETTE.orange,
+    fire: { cooldown: 0.42, pellets: 3, spread: 0.75, damage: 300, speed: 24, range: 3.0, size: 0.34 },
+    stats: { hp: 0.8, speed: 0.95, range: 0.2 },
+    lifesteal: 0.05,
+  },
+  {
+    id: 'moss', name: 'MOSS', role: 'KEEPER', blurb: 'Heals fast. Refuses to fall.',
+    hp: 4300, speed: 5.4, radius: 0.5, reload: 1.5, charge: 0.008, superName: 'BLOOM',
+    color: PALETTE.green, trim: PALETTE.cyan,
+    fire: { cooldown: 0.5, pellets: 2, spread: 0.3, damage: 300, speed: 20, range: 9, size: 0.16 },
+    stats: { hp: 0.75, speed: 0.65, range: 0.6 },
+    regenMul: 1.8, regenDelay: 2,
+  },
+  {
+    id: 'sable', name: 'SABLE', role: 'DUELIST', blurb: 'Heavy blade shots. Finishes the weak.',
+    hp: 4200, speed: 5.9, radius: 0.48, reload: 1.5, charge: 0.009, superName: 'CULL',
+    color: PALETTE.magenta, trim: PALETTE.red,
+    fire: { cooldown: 0.5, pellets: 2, spread: 0.2, damage: 330, speed: 23, range: 6.5, size: 0.2 },
+    stats: { hp: 0.68, speed: 0.78, range: 0.45 },
+  },
+  {
+    id: 'wren', name: 'WREN', role: 'WARDEN', blurb: 'Tanky. Shapes the garden to hold a line.',
+    hp: 5000, speed: 5.1, radius: 0.55, reload: 1.7, charge: 0.007, superName: 'HEDGE MAZE',
+    color: PALETTE.green, trim: PALETTE.yellow,
+    fire: { cooldown: 0.62, pellets: 3, spread: 0.5, damage: 260, speed: 18, range: 5.5, size: 0.18 },
+    stats: { hp: 0.85, speed: 0.5, range: 0.35 },
+  },
+  {
+    id: 'nix', name: 'NIX', role: 'ASSASSIN', blurb: 'Quick, slippery, and always behind you.',
+    hp: 3600, speed: 6.4, radius: 0.42, reload: 1.2, charge: 0.008, superName: 'SHADOW STEP',
+    color: PALETTE.cyan, trim: PALETTE.magenta,
+    fire: { cooldown: 0.34, pellets: 3, spread: 0.65, damage: 220, speed: 25, range: 3.4, size: 0.3 },
+    stats: { hp: 0.42, speed: 1, range: 0.15 },
+  },
+  {
+    id: 'quill', name: 'QUILL', role: 'SNIPER', blurb: 'Piercing needles from across the garden.',
+    hp: 3100, speed: 5.6, radius: 0.42, reload: 1.8, charge: 0.022, superName: 'CROSSFIRE',
+    color: PALETTE.yellow, trim: PALETTE.orange,
+    fire: { cooldown: 0.8, pellets: 1, spread: 0, damage: 620, speed: 32, range: 15, size: 0.1 },
+    stats: { hp: 0.35, speed: 0.62, range: 1 },
+  },
+  {
+    id: 'bram', name: 'BRAM', role: 'JUGGERNAUT', blurb: 'Slow as a wall, and about as easy to move.',
+    hp: 6400, speed: 4.6, radius: 0.6, reload: 1.8, charge: 0.004, superName: 'EARTHSPLIT',
+    color: PALETTE.orange, trim: PALETTE.yellow,
+    fire: { cooldown: 0.95, pellets: 4, spread: 0.35, damage: 280, speed: 14, range: 5, size: 0.2 },
+    stats: { hp: 1, speed: 0.3, range: 0.3 },
+  },
+  {
+    id: 'fern', name: 'FERN', role: 'CONTROLLER', blurb: 'Slows the garden to a crawl.',
+    hp: 4000, speed: 5.5, radius: 0.48, reload: 1.4, charge: 0.008, superName: 'OVERGROWTH',
+    color: PALETTE.green, trim: PALETTE.magenta,
+    fire: { cooldown: 0.55, pellets: 2, spread: 0.28, damage: 260, speed: 19, range: 8, size: 0.17 },
+    stats: { hp: 0.6, speed: 0.68, range: 0.55 },
+  },
+];
+
+export { BRAWLERS };

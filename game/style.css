@@ -1,0 +1,1187 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace;
+}
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+canvas {
+  display: block;
+  touch-action: none;
+}
+#hud {
+  position: fixed;
+  inset: 16px 20px auto 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 20px;
+  pointer-events: none;
+}
+#scoreBox {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+#combo {
+  font-size: 15px;
+  letter-spacing: 2px;
+  color: var(--yellow);
+  opacity: 0;
+  transition: opacity 0.18s;
+  text-shadow: 0 2px 14px var(--background);
+}
+#combo.on {
+  opacity: 1;
+}
+.screen {
+  position: fixed;
+  inset: 0;
+  display: none;
+  place-items: center;
+  text-align: center;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--background) 45%, transparent);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.screen.show {
+  display: grid;
+  align-items: safe center;
+  justify-items: center;
+}
+#title {
+  pointer-events: auto;
+}
+#title.show {
+  display: block;
+  padding: 14px 0 40px;
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+}
+#title > div {
+  margin: 0 auto;
+  background: transparent;
+  border: none;
+  padding: 18px 16px;
+}
+.screen > div {
+  padding: 28px 44px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+.screen button,
+.screen [data-click] {
+  pointer-events: auto;
+}
+.screen h1 {
+  margin: 0 0 16px;
+  font-size: 64px;
+  letter-spacing: 4px;
+  color: var(--accent);
+}
+.screen p {
+  margin: 8px 0;
+  font-size: 18px;
+}
+.key {
+  color: var(--accent);
+}
+.dim {
+  color: color-mix(in srgb, var(--foreground) 55%, var(--background));
+}
+#help table {
+  margin: 12px auto;
+  border-spacing: 20px 6px;
+  font-size: 18px;
+  text-align: left;
+}
+#banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 22%;
+  text-align: center;
+  font-size: 56px;
+  letter-spacing: 10px;
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+  text-shadow: 0 4px 30px var(--background);
+}
+#banner.show {
+  opacity: 1;
+}
+#bossBar {
+  position: fixed;
+  left: 50%;
+  top: 52px;
+  transform: translateX(-50%);
+  width: min(430px, 62vw);
+  display: none;
+  pointer-events: none;
+  text-align: center;
+}
+#bossBar.show {
+  display: block;
+}
+#bossName {
+  font-size: 11px;
+  letter-spacing: 5px;
+  color: var(--red);
+  text-shadow: 0 2px 12px var(--background);
+}
+#bossTrack {
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--red) 50%, transparent);
+}
+#bossFill {
+  height: 100%;
+  width: 100%;
+  background: var(--red);
+  transition: width 0.15s linear;
+}
+#bossBar.rage #bossName {
+  color: var(--yellow);
+}
+#bossBar.rage #bossFill {
+  background: var(--yellow);
+  box-shadow: 0 0 12px var(--red);
+}
+#playerHud {
+  position: fixed;
+  left: 22px;
+  bottom: 76px;
+  width: min(340px, 56vw);
+  display: none;
+  pointer-events: none;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--background) 74%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+#playerHud.show {
+  display: block;
+}
+#brawlerName {
+  font-size: 13px;
+  letter-spacing: 2px;
+  margin-bottom: 6px;
+}
+#hpTrack {
+  position: relative;
+  height: 18px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent);
+}
+#hpFill {
+  height: 100%;
+  width: 100%;
+  background: var(--green);
+  border-radius: 9px;
+}
+#superTrack {
+  margin-top: 6px;
+  height: 9px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground) 16%, transparent);
+}
+#superFill {
+  height: 100%;
+  width: 0%;
+  background: var(--magenta);
+}
+#superTrack.ready #superFill {
+  background: var(--accent);
+  box-shadow: 0 0 14px var(--accent);
+  animation: superPulse 0.9s ease-in-out infinite;
+}
+@keyframes superPulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.pip {
+  position: relative;
+  width: 30px;
+  height: 11px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+.pip i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  display: block;
+  width: 0%;
+  background: color-mix(in srgb, var(--yellow) 55%, transparent);
+}
+.pip.full {
+  box-shadow: 0 0 9px color-mix(in srgb, var(--yellow) 40%, transparent);
+}
+.pip.full i {
+  background: var(--yellow);
+}
+.pip.gain {
+  animation: pipGain 0.3s ease-out;
+}
+@keyframes pipGain {
+  40% {
+    transform: scale(1.5);
+  }
+}
+#ammoDeck {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--background) 74%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  pointer-events: none;
+}
+#ammoDeck.show {
+  display: flex;
+}
+#deckPips {
+  display: flex;
+  gap: 6px;
+}
+#deckHint {
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: color-mix(in srgb, var(--foreground) 55%, var(--background));
+}
+#deckHint.need {
+  color: var(--yellow);
+}
+#dashRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#dashRow .dashPip {
+  width: 13px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+#dashRow .dashPip.full {
+  background: var(--cyan);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--cyan) 45%, transparent);
+}
+#dashRow .lbl {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: color-mix(in srgb, var(--foreground) 45%, var(--background));
+  margin-left: 4px;
+}
+/* in a round the OS cursor is gone: the ground crosshair is the only pointer */
+body.ingame,
+body.ingame * {
+  cursor: none !important;
+}
+#flash {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+}
+#vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 38%,
+    color-mix(in srgb, var(--red) 85%, transparent) 100%
+  );
+}
+#vignette.low {
+  animation: lowPulse 0.8s ease-in-out infinite;
+}
+@keyframes lowPulse {
+  50% {
+    filter: brightness(1.7);
+  }
+}
+#gloom {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background: radial-gradient(
+    circle at 50% 55%,
+    transparent 16%,
+    color-mix(in srgb, var(--magenta) 30%, #12000f) 82%
+  );
+}
+#gloom.on {
+  opacity: 1;
+}
+#doubt {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  background: radial-gradient(
+    circle at 50% 55%,
+    transparent 28%,
+    color-mix(in srgb, var(--magenta) 24%, transparent) 100%
+  );
+}
+#brawlers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+  max-width: 1180px;
+  margin: 20px auto 10px;
+  pointer-events: auto;
+}
+.card {
+  width: 150px;
+  padding: 12px 12px 10px;
+  border-radius: 14px;
+  border: 2px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+  background: color-mix(in srgb, var(--background) 72%, transparent);
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    border-color 0.12s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+}
+.card.sel {
+  border-color: var(--accent);
+  transform: translateY(-5px);
+}
+.card .disc {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  margin: 0 auto 8px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--background);
+  background: var(--c);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent);
+}
+.card h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 2px;
+}
+.card .role {
+  margin: 2px 0 6px;
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+.card .blurb {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  min-height: 30px;
+}
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+  letter-spacing: 1px;
+  margin-top: 4px;
+  color: color-mix(in srgb, var(--foreground) 60%, var(--background));
+}
+.stat span {
+  width: 26px;
+}
+.stat i {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  overflow: hidden;
+  font-style: normal;
+}
+.stat i b {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+#cards {
+  z-index: 5;
+}
+#cardRow {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  margin-top: 16px;
+}
+.pick {
+  width: 190px;
+  min-height: 168px;
+  padding: 16px 14px 12px;
+  border-radius: 14px;
+  border: 2px solid var(--edge, var(--accent));
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+  color: var(--foreground);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.12s ease;
+}
+.pick:hover {
+  transform: translateY(-4px);
+}
+.pick h2 {
+  margin: 10px 0 8px;
+  font-size: 15px;
+  letter-spacing: 1px;
+  color: var(--tint, var(--accent));
+}
+.pick p {
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+  color: color-mix(in srgb, var(--foreground) 75%, var(--background));
+}
+.pick .num {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--foreground) 50%, var(--background));
+}
+.pick .rar {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--tint, var(--accent));
+}
+.pick.common {
+  --tint: var(--foreground);
+  --edge: color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+.pick.rare {
+  --tint: var(--cyan);
+  --edge: var(--cyan);
+}
+.pick.epic {
+  --tint: var(--magenta);
+  --edge: var(--magenta);
+}
+#pausePerks {
+  margin-top: 12px;
+  font-size: 13px;
+  max-width: 460px;
+  color: color-mix(in srgb, var(--foreground) 70%, var(--background));
+}
+#nameRow {
+  margin: 14px 0 0;
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+#nameRow input {
+  pointer-events: auto;
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: 2px;
+  text-align: center;
+  width: 150px;
+  padding: 5px 10px;
+  margin-left: 8px;
+  border-radius: 8px;
+  border: 2px solid color-mix(in srgb, var(--foreground) 20%, transparent);
+  background: color-mix(in srgb, var(--background) 75%, transparent);
+  color: var(--foreground);
+}
+#nameRow input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+#board {
+  position: fixed;
+  right: 22px;
+  bottom: 20px;
+  width: 210px;
+  text-align: right;
+  font-size: 11px;
+  letter-spacing: 1px;
+  pointer-events: none;
+}
+#boardOver {
+  margin: 12px auto 4px;
+  max-width: 320px;
+  font-size: 12px;
+}
+.boardTitle {
+  font-size: 9px;
+  letter-spacing: 3px;
+  color: color-mix(in srgb, var(--foreground) 45%, var(--background));
+  margin-bottom: 3px;
+}
+.boardRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+#board .boardRow {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.boardRow.me {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.boardRow b {
+  font-weight: 700;
+}
+/* touch controls: twin sticks, only on touch screens */
+#touch {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: none;
+  z-index: 4;
+  touch-action: none;
+}
+body.touch #touch.on {
+  display: block;
+}
+#stickBase,
+#aimBase {
+  position: fixed;
+  width: 104px;
+  height: 104px;
+  margin: -52px 0 0 -52px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--foreground) 25%, transparent);
+  background: color-mix(in srgb, var(--background) 35%, transparent);
+  display: none;
+  pointer-events: none;
+}
+#stickBase.on,
+#aimBase.on {
+  display: block;
+}
+#stickKnob,
+#aimKnob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  border: 2px solid color-mix(in srgb, var(--accent) 85%, transparent);
+}
+#aimBase {
+  border-color: color-mix(in srgb, var(--magenta) 40%, transparent);
+}
+#aimKnob {
+  background: color-mix(in srgb, var(--magenta) 50%, transparent);
+  border-color: color-mix(in srgb, var(--magenta) 85%, transparent);
+}
+.touchBtn {
+  position: fixed;
+  pointer-events: auto;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--foreground) 28%, transparent);
+  background: color-mix(in srgb, var(--background) 55%, transparent);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 1px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.touchBtn:active {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  border-color: var(--accent);
+}
+#btnDash {
+  right: calc(22px + env(safe-area-inset-right));
+  bottom: calc(108px + env(safe-area-inset-bottom));
+  width: 62px;
+  height: 62px;
+}
+#btnSuper {
+  right: calc(96px + env(safe-area-inset-right));
+  bottom: calc(34px + env(safe-area-inset-bottom));
+  width: 74px;
+  height: 74px;
+}
+#btnSuper.ready {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+#btnPause,
+#btnFull {
+  display: none;
+  z-index: 5;
+}
+body.touch #btnPause,
+body.touch #btnFull {
+  display: block;
+}
+#btnPause {
+  right: calc(12px + env(safe-area-inset-right));
+  top: calc(10px + env(safe-area-inset-top));
+  width: 38px;
+  height: 38px;
+  font-size: 12px;
+}
+#btnFull {
+  right: calc(56px + env(safe-area-inset-right));
+  top: calc(10px + env(safe-area-inset-top));
+  width: 38px;
+  height: 38px;
+  font-size: 9px;
+}
+
+.touchBtn:focus,
+.menuBtn:focus {
+  outline: none;
+}
+/* mobile HUD: the health bar shrinks and moves to the top right, out of the fight */
+body.touch #hud > span:last-child {
+  display: none;
+}
+body.touch #hud {
+  inset: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) auto
+    calc(12px + env(safe-area-inset-left));
+  font-size: 15px;
+}
+body.touch #wave {
+  position: fixed;
+  left: 50%;
+  top: calc(10px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  font-size: 14px;
+  letter-spacing: 2px;
+}
+body.touch #ammoDeck {
+  bottom: max(6px, env(safe-area-inset-bottom));
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 7px;
+}
+body.touch #deckHint,
+body.touch #dashRow .lbl {
+  display: none;
+}
+body.touch #deckPips {
+  gap: 4px;
+}
+body.touch .pip {
+  width: 21px;
+  height: 7px;
+}
+body.touch #dashRow .dashPip {
+  width: 16px;
+  height: 4px;
+}
+body.touch #combo {
+  font-size: 12px;
+}
+body.touch #playerHud {
+  left: auto;
+  right: calc(12px + env(safe-area-inset-right));
+  top: calc(96px + env(safe-area-inset-top));
+  bottom: auto;
+  width: 150px;
+  padding: 5px 8px 6px;
+  border-radius: 9px;
+}
+body.touch #brawlerName {
+  font-size: 9px;
+  letter-spacing: 1px;
+  margin-bottom: 3px;
+}
+body.touch #hpTrack {
+  height: 8px;
+  border-radius: 4px;
+}
+body.touch #hpFill {
+  border-radius: 4px;
+}
+body.touch #hpNum {
+  font-size: 7px;
+}
+body.touch #superTrack {
+  height: 5px;
+  margin-top: 4px;
+  border-radius: 3px;
+}
+#rotate {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  place-items: center;
+  background: color-mix(in srgb, var(--background) 82%, transparent);
+  font-size: 15px;
+  letter-spacing: 2px;
+  text-align: center;
+  pointer-events: none;
+  padding: 20px;
+}
+@media (orientation: portrait) {
+  body.touch.ingame #rotate {
+    display: grid;
+  }
+}
+@media (max-width: 700px) {
+  .screen h1 {
+    font-size: 38px;
+    letter-spacing: 2px;
+  }
+  .screen > div {
+    padding: 18px 14px;
+    max-width: 96vw;
+  }
+  .screen p {
+    font-size: 14px;
+  }
+  .card {
+    width: 104px;
+    padding: 7px 7px 6px;
+  }
+  .card .blurb {
+    display: none;
+  }
+  .card h2 {
+    font-size: 13px;
+  }
+  .card .disc {
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
+  }
+  #brawlers {
+    gap: 8px;
+  }
+  #cardRow {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pick {
+    width: 150px;
+    min-height: 120px;
+    padding: 10px;
+  }
+  #bindList {
+    grid-template-columns: 1fr;
+  }
+  #help table {
+    font-size: 13px;
+    border-spacing: 8px 4px;
+  }
+  #board {
+    width: 150px;
+    font-size: 10px;
+  }
+  #playerHud {
+    width: min(270px, 60vw);
+  }
+  #board {
+    display: none;
+  }
+}
+@media (max-height: 840px) {
+  .screen h1 {
+    font-size: 50px;
+    margin-bottom: 10px;
+  }
+  #brawlers {
+    gap: 10px;
+    margin: 12px auto 6px;
+  }
+  .card {
+    width: 132px;
+    padding: 8px 9px 7px;
+  }
+  .card .disc {
+    width: 36px;
+    height: 36px;
+    font-size: 17px;
+    margin-bottom: 5px;
+  }
+  .card .blurb {
+    min-height: 24px;
+    font-size: 10px;
+  }
+  .card .role {
+    margin: 1px 0 4px;
+  }
+  .card .stat {
+    margin-top: 3px;
+  }
+  #mapRow {
+    margin-top: 10px;
+  }
+  #nameRow {
+    margin-top: 10px;
+  }
+  .screen p {
+    margin: 5px 0;
+  }
+}
+#pauseMenu {
+  pointer-events: auto;
+  margin-top: 10px;
+}
+#pauseMenu p {
+  margin: 10px 0;
+}
+.menuBtn {
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: 1px;
+  padding: 8px 18px;
+  margin: 0 5px;
+  border-radius: 9px;
+  border: 2px solid color-mix(in srgb, var(--foreground) 22%, transparent);
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+  color: var(--foreground);
+  cursor: pointer;
+}
+.menuBtn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#bindList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(150px, 1fr));
+  gap: 6px 10px;
+  margin: 14px auto 4px;
+  max-width: 420px;
+}
+.bind {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 1px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent);
+  background: color-mix(in srgb, var(--background) 70%, transparent);
+  color: var(--foreground);
+  cursor: pointer;
+}
+.bind b {
+  color: var(--accent);
+  font-weight: 700;
+}
+.bind.editing {
+  border-color: var(--yellow);
+  color: var(--yellow);
+  animation: bindPulse 0.8s ease-in-out infinite;
+}
+@keyframes bindPulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+#hpNum {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  letter-spacing: 1px;
+  font-weight: 700;
+  color: var(--background);
+}
+#pressure {
+  position: fixed;
+  left: 22px;
+  top: 58px;
+  width: 140px;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground) 15%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+#pressure.show {
+  opacity: 1;
+}
+#pressureFill {
+  height: 100%;
+  width: 0%;
+  background: var(--yellow);
+}
+#pressure.danger #pressureFill {
+  background: var(--red);
+}
+#labels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.hpTag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #fff;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 4px #000;
+  white-space: nowrap;
+}
+.floater {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 6px #000;
+  animation: floatUp 0.72s ease-out forwards;
+  white-space: nowrap;
+}
+.floater.crit {
+  font-size: 18px;
+}
+.floater.heal {
+  font-size: 12px;
+}
+@keyframes floatUp {
+  to {
+    transform: translate(-50%, -170%);
+    opacity: 0;
+  }
+}
+/* garden picker on the title */
+#mapRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 760px;
+  margin: 16px auto 0;
+  pointer-events: auto;
+}
+.map-tab {
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  padding: 8px 13px 7px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent);
+  background: color-mix(in srgb, var(--background) 72%, transparent);
+  color: var(--foreground);
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+.map-tab:hover {
+  transform: translateY(-2px);
+}
+.map-tab.sel {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.map-tab small {
+  display: block;
+  margin-top: 1px;
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: color-mix(in srgb, var(--foreground) 45%, var(--background));
+}
+#mapPickLine {
+  margin: 10px 0 0;
+  font-size: 13px;
+  min-height: 18px;
+}
+
+body:has(.screen.show) #banner {
+  visibility: hidden;
+}
+#cards,
+#paused,
+#over {
+  pointer-events: auto;
+}
+#cards > div,
+#paused > div,
+#over > div {
+  background: color-mix(in srgb, var(--background) 96%, transparent);
+}
+#cards button:focus-visible,
+#paused button:focus-visible,
+#over button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+body.touch #wave small {
+  display: block;
+  font-size: 10px;
+  text-align: center;
+}
+#cards > div,
+#paused > div,
+#over > div {
+  max-width: 96vw;
+  box-sizing: border-box;
+}
+#cardRow {
+  flex-wrap: wrap;
+}
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pick .rar {
+  margin-top: auto;
+  padding-top: 6px;
+}
+.pick small,
+#stats,
+#pauseStats,
+#recap,
+#pairBest {
+  color: var(--cyan);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.pick .num {
+  top: 5px;
+}
+#cards .menuBtn {
+  margin-top: 12px;
+}
+.menuBtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.menuBtn[aria-pressed="true"] {
+  border-color: var(--red);
+  color: var(--red);
+}
+#settings {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+  margin: 14px auto;
+}
+#settings input {
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+#stats {
+  position: fixed;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, 85vw);
+  padding: 18px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--background);
+  text-align: center;
+  pointer-events: none;
+}
+#stats div {
+  color: var(--foreground);
+  max-height: 45vh;
+  overflow: auto;
+}
+#arrows {
+  pointer-events: none;
+}
+#arrows span {
+  position: fixed;
+  color: var(--yellow);
+  text-shadow: 0 1px 4px var(--background);
+  font-size: 22px;
+}
+#wave {
+  white-space: nowrap;
+}
+#wave small {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--yellow);
+}
+#againBtn {
+  display: inline-block;
+}
+@media (max-height: 520px) {
+  #cards > div {
+    padding: 8px;
+  }
+  #cards h1 {
+    font-size: 22px;
+    margin: 0;
+  }
+  #cardRow {
+    margin-top: 6px;
+    gap: 5px;
+  }
+  .pick {
+    width: min(150px, 22vw);
+    padding: 8px;
+    gap: 3px;
+  }
+  .pick h2 {
+    font-size: 12px;
+  }
+  .pick p,
+  .pick small {
+    font-size: 11px;
+  }
+}
