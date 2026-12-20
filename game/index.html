@@ -1026,6 +1026,48 @@ const UPGRADES = [
     apply: () => { run.superRoot += 1; } },
   { id: 'spores', name: 'SPORES', desc: 'Your shots poison bots.', rarity: 'epic', max: 1, brawler: 'fern',
     apply: () => { run.poisonShots = true; } },
+
+  // ---- the deep end of the pool
+  { id: 'twinfang', name: 'TWIN FANGS', desc: '+1 projectile per shot, but −10% damage.', rarity: 'rare', max: 1,
+    apply: () => { run.pelletsBonus += 1; run.damageMul *= 0.9; } },
+  { id: 'heavyround', name: 'HEAVY ROUNDS', desc: '+20% damage, but 8% slower firing.', rarity: 'rare', max: 2,
+    apply: () => { run.damageMul *= 1.2; run.fireRateMul *= 1.08; } },
+  { id: 'quickdash', name: 'QUICK DASH', desc: 'Dash charges return 30% faster.', rarity: 'rare', max: 2,
+    apply: () => { run.dashCdMul *= 1.3; } },
+  { id: 'ricochetmaster', name: 'RICOCHET MASTER', desc: 'Shots bounce one more time. Needs Bounce.', rarity: 'epic', max: 1, need: 'ricochet',
+    apply: () => { run.bounceBonus += 1; } },
+  { id: 'piercemaster', name: 'PIERCE MASTER', desc: 'Shots pierce one more bot.', rarity: 'epic', max: 2,
+    apply: () => { run.railPierce += 1; } },
+  { id: 'explosivecore', name: 'EXPLOSIVE CORE', desc: 'Explosions reach 30% wider.', rarity: 'rare', max: 2,
+    apply: () => { run.explodeRadius *= 1.3; } },
+  { id: 'chainreaction', name: 'CHAIN REACTION', desc: 'Sparks chain one more time.', rarity: 'epic', max: 2,
+    apply: () => { run.chainJumps += 1; } },
+  { id: 'superarmor', name: 'SUPER ARMOR', desc: 'Casting your super shields you for 1.5s.', rarity: 'epic', max: 2,
+    apply: () => { run.superShield += 1.5; } },
+  { id: 'hunter', name: 'HUNTER', desc: '+30% damage to untouched bots.', rarity: 'rare', max: 2,
+    apply: () => { run.firstBlood += 0.3; } },
+  { id: 'scavenger', name: 'SCAVENGER', desc: 'Each chest heals 15% of your health.', rarity: 'common', max: 2,
+    apply: () => { run.chestHeal += 0.15; } },
+  { id: 'spikearmor', name: 'SPIKE ARMOR', desc: 'Taking a hit stings nearby bots.', rarity: 'rare', max: 2,
+    apply: () => { run.retaliate += 0.3; } },
+  { id: 'perfectparry', name: 'PERFECT PARRY', desc: 'Dashing through an attack charges your super.', rarity: 'epic', max: 1,
+    apply: () => { run.dashCharge = true; } },
+  { id: 'poisonivy', name: 'POISON IVY', desc: 'Your poison bites 50% harder.', rarity: 'rare', max: 2,
+    apply: () => { run.poisonBoost += 0.5; } },
+  { id: 'vampcrit', name: 'VAMPIRE CRIT', desc: 'Crits heal 10% of the damage.', rarity: 'rare', max: 2,
+    apply: () => { run.critHeal += 0.1; } },
+  { id: 'combomaster', name: 'COMBO MASTER', desc: 'Your combo lasts 1s longer.', rarity: 'common', max: 2,
+    apply: () => { run.comboHold += 1; } },
+  { id: 'scorehound', name: 'SCORE HOUND', desc: '+25% score from takedowns.', rarity: 'common', max: 3,
+    apply: () => { run.scoreMul += 0.25; } },
+  { id: 'supersonic', name: 'SUPERSONIC', desc: '20% faster projectiles.', rarity: 'rare', max: 2,
+    apply: () => { run.speedMulShot *= 1.2; } },
+  { id: 'overdrivecore', name: 'OVERDRIVE CORE', desc: 'Overdrive lasts 2s longer.', rarity: 'rare', max: 2,
+    apply: () => { run.overdriveBonus += 2; } },
+  { id: 'lastditch', name: 'LAST DITCH', desc: 'Below 25% health, dash charges return twice as fast.', rarity: 'rare', max: 1,
+    apply: () => { run.lastDitch = true; } },
+  { id: 'secondnature', name: 'SECOND NATURE', desc: 'All healing you receive is 30% stronger.', rarity: 'rare', max: 2,
+    apply: () => { run.healMul *= 1.3; } },
 ];
 
 // ---------------------------------------------------------------------------
@@ -1107,6 +1149,8 @@ function newRun() {
     slowField: 0, cardCount: 3, dashCdMul: 1, fullDamage: 0, superDamage: 0, superHeal: 0, superDuration: 0,
     superRadius: 0, superRoot: 0, poisonShots: false, frostNova: false, longShot: 0, secondChance: false,
     speedMulShot: 1, blastCount: 0,
+    bounceBonus: 0, superShield: 0, firstBlood: 0, chestHeal: 0, retaliate: 0, dashCharge: false,
+    poisonBoost: 0, critHeal: 0, comboHold: 0, scoreMul: 0, lastDitch: false, healMul: 1,
     owned: [], muts: new Set(),
   };
 }
@@ -2055,7 +2099,7 @@ function spawnShot(o) {
     x: o.x, z: o.z, dx: o.dx, dz: o.dz, speed: o.speed, damage: o.damage,
     left: o.range, range: o.range, maxLeft: Math.max(0.001, o.range), lob: o.lob ?? false, size: o.size, from: o.from,
     pierce: o.pierce ?? (muts.has('pierce') ? 1 : 0),
-    ricochet: o.ricochet ?? (muts.has('ricochet') ? 1 : 0),
+    ricochet: o.ricochet ?? (muts.has('ricochet') ? 1 + run.bounceBonus : 0),
     split: o.split ?? muts.has('split'),
     explosive: o.explosive ?? muts.has('explosive'),
     chain: o.chain ?? muts.has('chain'),
@@ -2135,10 +2179,12 @@ function hitEnemy(e, s) {
   if (brawler.id === 'grizz' && run.pointBlank > 0 && Math.hypot(e.x - hero.x, e.z - hero.z) < 2.5) dmg *= 1 + run.pointBlank;
   if (run.lastStand && hero.hp < maxHp() * 0.35) dmg *= 1.3;
   if (run.momentum > 0 && heroMoving) dmg *= 1 + run.momentum;
+  if (run.firstBlood > 0 && e.hp >= e.maxHp) dmg *= 1 + run.firstBlood;   // HUNTER
   if (run.longShot > 0) dmg *= 1 + run.longShot * Math.min(1, Math.hypot(e.x - hero.x, e.z - hero.z) / 12);
   const crit = random() < run.crit;
   if (crit) dmg *= 2;
   hurtEnemy(e, dmg, crit);
+  if (crit && run.critHeal > 0) healPlayer(dmg * run.critHeal);   // VAMPIRE CRIT
   if (run.quickRefund > 0 && ++run.hits % run.quickRefund === 0) addAmmo(1);
   if (run.gripChance > 0 && random() < run.gripChance) e.slowT = Math.max(e.slowT, 1.5);
   if (!s.refunded && s.volley !== refundedVolley) {          // landing a shot pays for part of the next pip
@@ -2148,7 +2194,7 @@ function hitEnemy(e, s) {
   }
   if (run.overflow) chargeSuper(brawler.charge * 1.5 * s.ammoFrac);   // OVERFLOW: a little more charge with more ammo
   if (run.lifesteal > 0) healPlayer(dmg * run.lifesteal);
-  if (s.poison || run.poisonShots) { e.poisonT = 3; e.poisonDps = Math.max(e.poisonDps, dmg * 0.16); }
+  if (s.poison || run.poisonShots) { e.poisonT = 3; e.poisonDps = Math.max(e.poisonDps, dmg * 0.16 * (1 + run.poisonBoost)); }
   if (s.frost) e.slowT = 1.5;
   if (s.explosive) explodeAt(s.x, s.z, 1.7 * run.explodeRadius, dmg * run.explodeDamage * (brawler.explodeMul ?? 1), e);
   if (s.chain) chainFrom(e, dmg * 0.5, run.chainJumps);
@@ -2363,8 +2409,8 @@ function killEnemy(e) {
   sound(e.type === 'boss' ? 70 : e.type === 'brute' ? 90 : 200, 0.28, 'sawtooth', 50, 0.1);
   kills++;
   combo = comboT > 0 ? Math.min(combo + 1, 9) : 1;
-  comboT = 2.6;
-  score += 100 * combo;
+  comboT = 2.6 + run.comboHold;
+  score += Math.round(100 * combo * (1 + run.scoreMul));
   if (combo > 1) sound(420 + combo * 55, 0.07, 'triangle', 640 + combo * 70, 0.05);   // the tempo keeps rising
   chargeSuper(0.01);
   if (run.killHeal) healPlayer(run.killHeal);
@@ -2403,6 +2449,7 @@ function killEnemy(e) {
 }
 
 function healPlayer(amount) {
+  amount *= run.healMul;                                      // SECOND NATURE
   const before = hero.hp;
   hero.hp = Math.min(maxHp(), hero.hp + amount);
   const got = hero.hp - before;
@@ -2421,6 +2468,10 @@ function hurtPlayer(amount) {
   if (hero.hp <= 0) return;
   if (dashT > 0) {                                           // a dash slips through attacks entirely
     burst(hero.x, hero.z, 3, 'ghost');
+    if (run.dashCharge) {                                   // PERFECT PARRY: and feeds your super
+      chargeSuper(0.04);
+      ringFx(hero.x, hero.z, PALETTE.cyan, 0.2, 1.4);
+    }
     return;
   }
   if (shieldT > 0) amount *= 0.45;                          // Bloom shrugs off the worst of it
@@ -2429,6 +2480,12 @@ function hurtPlayer(amount) {
     ringFx(hero.x, hero.z, PALETTE.green, 0.25, 2.2);
     for (const o of [...enemies]) {
       if (Math.hypot(o.x - hero.x, o.z - hero.z) < 3) hurtEnemy(o, amount * run.reflect);
+    }
+  }
+  if (run.retaliate > 0) {                                   // SPIKE ARMOR
+    ringFx(hero.x, hero.z, PALETTE.red, 0.25, 2);
+    for (const o of [...enemies]) {
+      if (Math.hypot(o.x - hero.x, o.z - hero.z) < 2.6) hurtEnemy(o, amount * run.retaliate);
     }
   }
   sinceHit = 0;
@@ -2471,6 +2528,7 @@ function castSuper() {
   sound(160, 0.5, 'sawtooth', 950, 0.16);
   noise(0.3, 0.22, 900);
   if (run.superHeal) healPlayer(maxHp() * run.superHeal);       // SECOND BLOOM
+  if (run.superShield) shieldT = Math.max(shieldT, run.superShield);   // SUPER ARMOR
   if (brawler.id === 'grizz') {
     ringFx(hero.x, hero.z, brawler.color, 0.5, 6.4);
     ringFx(hero.x, hero.z, PALETTE.foreground, 0.3, 4.2);
@@ -3499,6 +3557,7 @@ function updateChests(dt) {
       scene.remove(c.mesh);
       chests.splice(i, 1);
       burst(hero.x, hero.z, 12, 'heal');
+      if (run.chestHeal) healPlayer(maxHp() * run.chestHeal);   // SCAVENGER
       if (wave < 10) {                                      // early game: every chest is a pick
         sound(880, 0.12, 'triangle', 1320, 0.08);
         openCards();
@@ -3714,7 +3773,7 @@ function update(dt) {
     hero.z += mz * speed * dt;
   }
   if (dashCharges < DASH_CHARGES) {                          // charges come back one at a time
-    dashCd -= dt * run.dashCdMul;
+    dashCd -= dt * run.dashCdMul * (run.lastDitch && hero.hp < maxHp() * 0.25 ? 2 : 1);
     if (dashCd <= 0) { dashCharges++; dashCd = DASH_RECHARGE; }
   }
   touchDash = false;
