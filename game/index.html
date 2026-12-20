@@ -13,8 +13,11 @@
   #scoreBox { display: flex; align-items: baseline; gap: 10px; }
   #combo { font-size: 15px; letter-spacing: 2px; color: var(--yellow); opacity: 0; transition: opacity .18s; text-shadow: 0 2px 14px var(--background); }
   #combo.on { opacity: 1; }
-  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
-  .screen.show { display: grid; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .screen.show { display: grid; align-items: safe center; justify-items: center; }
+  #title { pointer-events: auto; }
+  #title.show { display: block; padding: 14px 0 40px; }
+  #title > div { margin: 0 auto; }
   .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
   .screen button, .screen [data-click] { pointer-events: auto; }
   .screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
@@ -127,6 +130,7 @@
     #help table { font-size: 13px; border-spacing: 8px 4px; }
     #board { width: 150px; font-size: 10px; }
     #playerHud { width: min(270px, 60vw); }
+    #board { display: none; }
   }
   @media (max-height: 840px) {
     .screen h1 { font-size: 50px; margin-bottom: 10px; }
@@ -207,6 +211,7 @@
   <div id="mapRow" role="group" aria-label="Pick a garden"></div>
   <p id="mapPickLine" class="dim"></p>
   <p id="nameRow" class="dim">NAME <input id="nameInput" maxlength="12" spellcheck="false" autocomplete="off" value="PLAYER"></p>
+  <p><button id="playBtn" class="menuBtn">BRAWL</button></p>
   <div id="board"></div>
   <p><span class="key">A</span> <span class="key">D</span> pick a brawler · <span class="key">W</span> <span class="key">S</span> pick a garden · <span class="key">Space</span> to brawl</p>
   <p class="dim"><span class="key">WASD</span> move · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · <span class="key">Shift</span> dash · <span class="key">E</span> super · <span class="key">?</span> controls</p>
@@ -1399,6 +1404,13 @@ function build() {
   });
   renderBoard();
   syncBoard();
+
+  // ---- the title scrolls on small screens; a real button starts, and tapping empty space still does
+  $('playBtn').addEventListener('click', () => startRound());
+  $('title').addEventListener('click', event => {
+    if (event.target.closest('.card, .map-tab, input, button')) return;
+    startRound();
+  });
 
   // ---- touch screens: twin sticks instead of keys and mouse
   document.body.classList.toggle('touch', isTouch);
