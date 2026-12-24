@@ -939,7 +939,7 @@ function chainFrom(from, damage, jumps, seen = new Set([from])) {
 function hitEnemy(e, s) {
   let dmg = s.damage;
   if (brawler.id === 'grizz' && run.pointBlank > 0 && Math.hypot(e.x - hero.x, e.z - hero.z) < 2.5) dmg *= 1 + run.pointBlank;
-  if (run.lastStand && hero.hp < maxHp() * 0.35) dmg *= 1.3;
+  if (run.lastStand && hero.hp < maxHp() * 0.35) dmg *= 1 + run.lastStandBonus;
   if (run.momentum > 0 && heroMoving) dmg *= 1 + run.momentum;
   if (run.firstBlood > 0 && e.hp >= e.maxHp) dmg *= 1 + run.firstBlood;   // HUNTER
   if (run.longShot > 0) dmg *= 1 + run.longShot * Math.min(1, Math.hypot(e.x - hero.x, e.z - hero.z) / 12);
@@ -1140,7 +1140,7 @@ function chargeSuper(n) {
 
 function hurtEnemy(e, amount, crit = false) {
   if (e.hp <= 0) return;
-  if (run.execute && e.hp < e.maxHp * 0.25) amount *= 1.6;
+  if (run.execute && e.hp < e.maxHp * run.executeAt) amount *= run.executeMul;
   const mul = e.bracing ? 0.2 : 1;
   e.hp -= amount * mul;
   if (damageNumbers) floatText(`${Math.round(amount * mul)}`, crit ? PALETTE.yellow : PALETTE.foreground, e.x, e.z, crit ? 'crit' : 'dmg');
@@ -1531,7 +1531,7 @@ function spawnEnemy(type, atX, atZ) {
   const e = {
     type, elite, size, x, z, radius: def.radius * (elite ? 1.12 : 1) * size, mesh,
     hp, maxHp: hp,
-    speed: def.speed * speedScale * (elite ? 1.15 : 1) * (size > 1 ? 0.85 : size < 1 ? 1.25 : 1) * 1.08,
+    speed: def.speed * speedScale * (elite ? 1.15 : 1) * (size > 1 ? 0.85 : size < 1 ? 1.25 : 1) * 1.15,
     damage: (def.touch ?? 0) * dmgScale * (elite ? 1.3 : 1) * (size > 1 ? 1.3 : size < 1 ? 0.8 : 1),
     rangedDamage: (def.ranged?.damage ?? 0) * dmgScale,
     touchT: 0.6, shotT: 1 + random(), flash: 0, slowT: 0, poisonT: 0, poisonDps: 0,
@@ -1559,7 +1559,7 @@ function nextWave() {
   const boss = wave % 5 === 0;
   banner(boss ? `WAVE ${wave} · BOSS` : wave % 4 === 0 ? `WAVE ${wave} · SURGE` : `WAVE ${wave}`);
   // Spawns come in faster and faster: the first few give you a moment, then it pours.
-  spawnQueue = waveComposition(wave, random).map((type, i) => ({ type, delay: Math.max(0.07, 0.3 * Math.pow(0.93, i)) }));
+  spawnQueue = waveComposition(wave, random).map((type, i) => ({ type, delay: Math.max(0.05, 0.24 * Math.pow(0.9, i)) }));
   saveWave();
   if (boss) {
     startBossArena();
@@ -1599,10 +1599,10 @@ function updateWaves(dt) {
       if (cardsOpen) return;
     }
     waveBreak -= dt;
-    if (waveBreak <= 0) { nextWave(); waveBreak = 0.7; }
+    if (waveBreak <= 0) { nextWave(); waveBreak = 0.4; }
   } else {
     clearShown = false;
-    waveBreak = 0.7;
+    waveBreak = 0.4;
   }
 }
 
@@ -2017,7 +2017,7 @@ function update(dt) {
     facing = Math.atan2(mx, mz);
     if (!analog) { mx /= len; mz /= len; }
   }
-  const speed = brawler.speed * run.speedMul * (1 + (run.fullSpeed - 1) * ammoFrac()) * (overdrive > 0 ? 1.45 : 1)
+  const speed = brawler.speed * 1.07 * run.speedMul * (1 + (run.fullSpeed - 1) * ammoFrac()) * (overdrive > 0 ? 1.45 : 1)
     * (rootT > 0 ? 0.3 : 1) * (weakT > 0 ? 0.85 : 1);
 
   // ---- dash: three short bursts, each with a breath of invulnerability
