@@ -87,6 +87,30 @@ const BRAWLERS = [
     fire: { cooldown: 0.55, pellets: 2, spread: 0.28, damage: 295, speed: 19, range: 8, size: 0.17 },
     stats: { hp: 0.6, speed: 0.68, range: 0.55 },
   },
+  {
+    id: 'puff', name: 'PUFF', role: 'TANK', blurb: 'Hold to swell the sac. Let go and it pops.',
+    hp: 5900, speed: 4.9, radius: 0.6, reload: 1.5, charge: 0.006, superName: 'SPORE BURST',
+    color: PALETTE.blue, trim: PALETTE.magenta,
+    fire: { cooldown: 0.75, pellets: 1, spread: 0, damage: 470, speed: 13, range: 6.5, size: 0.3 },
+    stats: { hp: 0.95, speed: 0.42, range: 0.32 },
+    chargeUp: 1.6,                     // seconds to fill the sac completely
+    rage: 2.4,                         // damage taken worth of max health charges a full super
+    explodeMul: 1.5,
+  },
+  {
+    id: 'hornet', name: 'HORNET', role: 'SNIPER', blurb: 'Three stingers that meet. A scout she can steer.',
+    hp: 3200, speed: 5.7, radius: 0.42, reload: 1.7, charge: 0.018, superName: 'SCOUT',
+    color: PALETTE.red, trim: PALETTE.yellow,
+    fire: { cooldown: 0.6, pellets: 3, spread: 0.55, damage: 400, speed: 30, range: 14, size: 0.11, converge: true },
+    stats: { hp: 0.38, speed: 0.68, range: 0.95 },
+  },
+  {
+    id: 'trill', name: 'TRILL', role: 'ARTILLERY', blurb: 'Three blooms, one stem. Aim the edges.',
+    hp: 3600, speed: 5.2, radius: 0.46, reload: 1.6, charge: 0.016, superName: 'MEGA BLOOM',
+    color: PALETTE.yellow, trim: PALETTE.cyan,
+    fire: { cooldown: 0.8, pellets: 1, spread: 0, damage: 640, speed: 15, range: 11, size: 0.24, thrower: true },
+    stats: { hp: 0.55, speed: 0.58, range: 0.78 },
+  },
 ];
 
 export { BRAWLERS };

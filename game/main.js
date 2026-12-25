@@ -230,6 +230,29 @@ let dashT = 0, dashCd = 0, dashCharges = 3, dashX = 0, dashZ = 1;   // three sho
 const DASH_CHARGES = 3, DASH_RECHARGE = 0.9, DASH_TIME = 0.12, DASH_SPEED = 11.7;   // 1.4 tiles per charge
 let doubtT = 0;                           // the illusionist's wobble: a little slower to fire while it lasts
 let weakT = 0;                            // the wrecker's sap: hits land softer for a moment
+// ---- the three kits that do not fit the plain hold-to-fire mould
+let puffCharge = 0;                       // PUFF: how full the sac is, 0..1
+let peep = null;                          // HORNET's scout: where it is, where it is headed, how fast
+let frogNodes = [], triangleT = 0;         // TRILL: blooms already planted, and the flash of the arc
+let hop = null, hopQueue = [];             // MEGA BLOOM: the giant's landings, queued one after another
+let heroHop = 0;                          // how far the body is lifted while it leaps
+let puffSac = null, peepMesh = null;      // their meshes, built once in build()
+// ---- card state that lives between frames
+let nextCrit = false;                     // a guaranteed crit queued by a card, spent by the next shot
+let shotNo = 0;                           // shots fired this run, for the every-Nth-shot cards
+let stillT = 0, idleT = 0;                // seconds standing still, and seconds since you last fired
+let absorbT = 0, stillPulseT = 0, hedgeT = 0, auraT = 0;
+let rageT = 0, rageAmt = 0;               // CHARGING BULL's damage window
+let speedT = 0, speedAmt = 0;             // HASTE's burst of speed
+let dashReflectT = 0, spreadLock = false; // MIRROR's window, and LOCK SIGHT's guaranteed clean shot
+let waveShieldUsed = false, waveGritUsed = false;
+let killPowerNext = 0, reachNextT = 0, killReadyT = 0, killCritT = 0;
+let popCount = 0, lastAmmo = 3, hurtAccum = 0;
+let rootedVolley = -1;                   // SPARK GAP ROOT: the volley whose first victim is already pinned
+let explodeNext = false;                  // THUNDER STEP: the shot after a dash bursts
+let hedgeMeshes = [];                     // WREN's hedges, kept so cards can cut, shoot and burn from them
+let delayed = [];                         // cards that answer a moment later: a second pulse, an echo pop
+let podMines = [];                        // CINDER's pods that land and wait for something to step on them
 let pressure = 0, pressureWarned = false;  // the garden closing in: a way to lose that is not dying
 const _proj = new THREE.Vector3();         // reused for putting labels over the world
 const enemyMats = {}, particleMats = {}, particlePool = [];
@@ -496,6 +519,17 @@ function build() {
     playerGunPivot.add(eye);
   }
   scene.add(playerGroup);
+
+  // ---- the sac PUFF swells, and the scout HORNET sends out: both live in the world, not on the body
+  puffSac = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12),
+    new THREE.MeshStandardMaterial({ color: brawler.trim, emissive: brawler.trim, emissiveIntensity: 0.7, transparent: true, opacity: 0.5, roughness: 0.3 }));
+  puffSac.visible = false;
+  scene.add(puffSac);
+  peepMesh = new THREE.Mesh(geo.cone, new THREE.MeshStandardMaterial({ color: brawler.color, emissive: brawler.color, emissiveIntensity: 0.9, roughness: 0.3 }));
+  peepMesh.rotation.x = Math.PI / 2;
+  peepMesh.scale.setScalar(0.34);
+  peepMesh.visible = false;
+  scene.add(peepMesh);
 
   // ---- cursor aim: a line and a crosshair on the ground
   aimGuide = new THREE.Group();
@@ -784,6 +818,89 @@ function takeCard(u) {
   burst(hero.x, hero.z, 10, 'heal');
 }
 
+// The clocks some cards run on: auras, hedges, and anything that answers a moment later.
+function tickCards(dt) {
+  updateDelayed(dt);
+  updatePodMines(dt);
+  tickBleed(dt);
+  if (run.poisonAura > 0) {                                   // MIASMA
+    auraT -= dt;
+    if (auraT <= 0) {
+      auraT = 0.6;
+      for (const o of [...enemies]) {
+        if (Math.hypot(o.x - hero.x, o.z - hero.z) < 3 + o.radius) {
+          o.poisonT = Math.max(o.poisonT, 3);
+          o.poisonDps = Math.max(o.poisonDps, 260 * run.poisonAura * (1 + run.poisonBoost));
+        }
+      }
+    }
+  }
+  if (run.touchSlow > 0) {                                    // BRIAR, THORNS
+    for (const o of enemies) if (Math.hypot(o.x - hero.x, o.z - hero.z) < hero.radius + o.radius + 0.4) o.slowT = Math.max(o.slowT, run.touchSlow);
+  }
+  if (run.pfChargeShield && puffCharge > 0) shieldT = Math.max(shieldT, 0.25);   // BULWARK
+  if (run.hedgeShot > 0 && tempWalls.length) {                // SENTRY
+    hedgeT -= dt;
+    if (hedgeT <= 0) {
+      hedgeT = run.hedgeShot;
+      const t = tempWalls[0];
+      const target = nearestEnemyTo(t.wall.x, t.wall.z, 12);
+      if (target) {
+        const a = Math.atan2(target.x - t.wall.x, target.z - t.wall.z);
+        spawnShot({ x: t.wall.x, z: t.wall.z, dx: Math.sin(a), dz: Math.cos(a),
+          speed: 18, damage: 420 * run.damageMul, range: 12, size: 0.16, from: 'player', volley: -1 });
+        sound(520, 0.05, 'triangle', 780, 0.04);
+      }
+    }
+  }
+  if (tempWalls.length && (run.hedgeCut || run.hedgeRoot || run.hedgeSlow || run.hedgeKnock || run.hedgeBurn || run.mazeRoot)) {
+    for (const t of tempWalls) {
+      for (const o of enemies) {
+        if (Math.hypot(o.x - t.wall.x, o.z - t.wall.z) > 1.5 + o.radius) continue;
+        o.hedgeT = (o.hedgeT ?? 0) - dt;
+        if (run.hedgeKnock > 0) {                             // MOAT
+          const dx = o.x - t.wall.x, dz = o.z - t.wall.z, d = Math.hypot(dx, dz) || 1;
+          o.x += (dx / d) * run.hedgeKnock * 3 * dt;
+          o.z += (dz / d) * run.hedgeKnock * 3 * dt;
+        }
+        if (run.hedgeSlow > 0) o.slowT = Math.max(o.slowT, 0.4);
+        if (run.mazeRoot) o.slowT = Math.max(o.slowT, 2);
+        if (o.hedgeT > 0) continue;
+        o.hedgeT = 1;
+        if (run.hedgeCut > 0) hurtEnemy(o, run.hedgeCut);     // BARBS
+        if (run.hedgeRoot > 0) o.slowT = Math.max(o.slowT, run.hedgeRoot * 2);   // LOCKDOWN
+        if (run.hedgeBurn > 0) { o.poisonT = Math.max(o.poisonT, 4); o.poisonDps = Math.max(o.poisonDps, 320); }   // OVERWATCH
+      }
+    }
+  }
+}
+
+// Bleed is its own clock: the wound keeps opening whether or not you are still shooting.
+function tickBleed(dt) {
+  if (!enemies.length) return;
+  const mul = 1 + run.bleedStack;
+  for (const e of [...enemies]) {
+    if (!(e.bleedT > 0)) continue;
+    e.bleedT -= dt;
+    const dealt = (e.bleedDps ?? 0) * mul * dt;
+    if (dealt <= 0) continue;
+    e.hp -= dealt;
+    if (run.bleedHeal > 0) healPlayer(dealt * run.bleedHeal);
+    if (e.hp <= 0) killEnemy(e);
+  }
+}
+
+// Cards that answer a moment later: the second pulse of a super, the echo of a pop.
+function updateDelayed(dt) {
+  for (let i = delayed.length - 1; i >= 0; i--) {
+    delayed[i].t -= dt;
+    if (delayed[i].t > 0) continue;
+    const fn = delayed[i].fn;
+    delayed.splice(i, 1);
+    if (state === 'playing') fn();
+  }
+}
+
 function updatePerks() {
   const counts = {};
   for (const id of run.owned) counts[id] = (counts[id] || 0) + 1;
@@ -874,6 +991,15 @@ function spawnShot(o) {
     trail: o.trail ?? false, trailT: 0.12,
     volley: o.volley ?? -1, refunded: false,
     ammoFrac: o.ammoFrac ?? ammoFrac(),                      // the magazine at the moment of firing, for ammo-scaled effects
+    home: o.home ?? null,                                    // a fixed point a shot curves toward, then flies past
+    gentle: o.gentle ?? (run.gentleHome && o.from === 'player' && !o.child),
+    mid: o.mid ?? false,                                     // the centre stinger of a converging volley
+    bleed: o.bleed ?? 0,
+    stun: o.stun ?? 0,
+    flat: o.flat ?? false,                                   // IRON SHELL: a pod that flies flat instead of lobbing
+    poisonCloud: o.poisonCloud ?? false,                     // STICKY SPORES: the burst poisons the ground around it
+    expRadius: o.expRadius ?? 1,                             // DETONATE: a sac that bursts wider
+    hits: 0,                                                 // how many bots this shot has already bitten
     returning: false,
     hitSet: new Set(),
   };
@@ -887,29 +1013,378 @@ function spawnShot(o) {
 
 function fireBrawler() {
   const f = brawler.fire;
+  if (f.thrower) { throwBloom(); return; }                   // TRILL plants a bloom where the cursor points
   const frac = ammoFrac();                                     // read before the shot is spent
   ammo--;
   volley++;                                                   // one refund at most per shot fired
-  const pellets = f.pellets + run.pelletsBonus;
-  const spread = f.spread * run.spreadMul;
+  shotNo++;
+  const ap = aimPoint();
+  const near = ap.dist < 2.5;
+  // Damage a card can queue up for exactly this shot.
+  let power = 1;
+  if (run.stillPower > 0 && stillT > 1.5) power *= 1 + run.stillPower;
+  if (killPowerNext > 0) { power *= 1 + killPowerNext; killPowerNext = 0; }
+  if (run.bloodPrice > 0) {                                   // BLOOD PRICE: the blade is paid for in health
+    power *= 1 + run.bloodPrice;
+    hero.hp = Math.max(1, hero.hp - 40);
+    if (damageNumbers) floatText('-40', PALETTE.red, hero.x, hero.z, 'dmg');
+  }
   const boost = overdrive > 0 ? 1.6 : 1;
   const full = 1 + run.fullDamage * frac;                      // PRESSURE POINT: the fuller the mag, the harder it hits
   const weak = weakT > 0 ? 0.75 : 1;                           // the wrecker's sap
-  for (let i = 0; i < pellets; i++) {
-    const offset = pellets > 1 ? (i / (pellets - 1) - 0.5) * spread : (random() - 0.5) * spread;
-    const a = aim + offset;
+  const dmg = f.damage * boost * run.damageMul * full * weak * power;
+
+  let pellets = f.pellets + run.pelletsBonus;
+  if (run.burstShot > 0 && shotNo % run.burstShot === 0) pellets += 2;   // PELLET WALL, SALVO
+  if (run.doubleShot > 0 && shotNo % run.doubleShot === 0) pellets += 1; // TWIN HOLD
+  let spread = f.spread * run.spreadMul;
+  if (run.tightShot && near) spread = 0;                       // CHOKE UP
+  if (run.tightBurst > 0 && shotNo % run.tightBurst === 0) spread = 0;   // LOCKED
+  if (spreadLock) { spread = 0; spreadLock = false; }          // LOCK SIGHT
+  const ring = run.ringShot > 0 && shotNo % run.ringShot === 0; // SWEEP, FLURRY, FAN
+
+  const pierce = run.railPierce + (run.muts.has('pierce') ? 1 : 0) + run.boulderPierce
+    + (run.stillPierce > 0 && stillT > 1.5 ? run.stillPierce : 0);
+  const range = (f.range * run.rangeMul + (reachNextT > 0 ? run.reachNext : 0)) * (run.stillRange > 0 && stillT > 1.5 ? 1 + run.stillRange : 1);
+  const size = f.size * run.sizeMul * (run.stillSize > 0 && stillT > 1.5 ? 1 + run.stillSize : 1);
+  const meet = f.converge
+    ? { x: hero.x + Math.sin(aim) * f.range * run.rangeMul * run.convergeAt, z: hero.z + Math.cos(aim) * f.range * run.rangeMul * run.convergeAt }
+    : null;
+  const count = ring ? Math.max(pellets, 6) : pellets;
+  for (let i = 0; i < count; i++) {
+    const offset = ring ? (i / count) * Math.PI * 2
+      : pellets > 1 ? (i / (pellets - 1) - 0.5) * spread : (random() - 0.5) * spread;
+    const a = ring ? aim + offset : aim + offset;
+    const mid = meet && pellets > 1 && Math.abs(offset) < 1e-4;
     spawnShot({
       x: hero.x + Math.sin(a) * 0.2, z: hero.z + Math.cos(a) * 0.2,
       dx: Math.sin(a), dz: Math.cos(a),
-      speed: f.speed * run.speedMulShot, damage: f.damage * boost * run.damageMul * full * weak,
-      range: f.range * run.rangeMul, size: f.size * run.sizeMul, from: 'player', volley, ammoFrac: frac,
-      pierce: run.railPierce + (run.muts.has('pierce') ? 1 : 0),
-      explosive: f.explosive, lob: f.lob,
+      speed: f.speed * run.speedMulShot
+        * (f.lob && run.straightPods ? 1.35 : 1)               // IRON SHELL: flat and fast
+        * (f.lob && run.podFuse > 0 ? 1 + run.podFuse * 2 : 1),   // SHORT WICK: it arms in half the time
+      damage: dmg,
+      range, size, from: 'player', volley, ammoFrac: frac,
+      pierce,
+      explosive: f.explosive || explodeNext, lob: f.lob,
+      flat: !!f.lob && run.straightPods,
+      home: meet && Math.abs(offset) > 1e-4 ? { x: meet.x, z: meet.z } : null,
+      meet: !!meet && Math.abs(offset) > 1e-4,
+      mid,
+      bleed: run.pierceBleed > 0 ? dmg * run.pierceBleed : 0,
     });
   }
+  explodeNext = false;
+  nextCrit = false;                                           // a queued crit belongs to the shot that just left
+  reachNextT = 0;
+  if (run.shockShot > 0 && shotNo % run.shockShot === 0) {    // THUMPER / CLEAVE: every few shots lands a shockwave
+    ringFx(hero.x, hero.z, PALETTE.cyan, 0.3, 3);
+    for (const o of [...enemies]) {
+      if (Math.hypot(o.x - hero.x, o.z - hero.z) > 3 + o.radius) continue;
+      o.slowT = Math.max(o.slowT, 1.8);
+      hurtEnemy(o, 320 * run.damageMul);
+    }
+    noise(0.2, 0.16, 500);
+  }
+  if (run.pulseShot > 0 && shotNo % run.pulseShot === 0) {    // PULSE: every few shots bursts around you
+    ringFx(hero.x, hero.z, brawler.color, 0.3, 3);
+    aoeDamage(hero.x, hero.z, 3, 450 * run.damageMul);
+    noise(0.2, 0.16, 600);
+  }
+  if (run.seedShot > 0 && shotNo % run.seedShot === 0) {      // SEED POD / RAMPANT: a seed sprouts where you aimed
+    const sx = ap.x, sz = ap.z;
+    delayed.push({ t: 0.5, fn: () => {
+      if (pointInWalls(sx, sz, 0.6)) return;
+      growBramble(sx, sz);
+      ringFx(sx, sz, PALETTE.green, 0.35, 2.2);
+      for (const o of [...enemies]) if (Math.hypot(o.x - sx, o.z - sz) < 1.8 + o.radius) hurtEnemy(o, 380 * run.damageMul);
+      sound(420, 0.1, 'triangle', 760, 0.05);
+    } });
+  }
+  if (run.recoil > 0) {                                       // RECOIL: the kick moves you, not the aim
+    const ux = Math.sin(aim), uz = Math.cos(aim);
+    hero.x -= ux * run.recoil * 0.6;
+    hero.z -= uz * run.recoil * 0.6;
+    collideCircle(hero);
+    clampArena(hero);
+  }
+  if (run.closeRefund > 0 && near) addAmmo(refundPerShot(brawler, run) * run.closeRefund);
   shake = Math.max(shake, 0.05);                            // the gun kicks the frame a little
-  sound(brawler.id === 'pip' ? 720 : brawler.id === 'jolt' ? 520 : 300, 0.06, 'square', brawler.id === 'pip' ? 260 : 180, 0.05);
+  sound(brawler.id === 'pip' ? 720 : brawler.id === 'jolt' ? 520 : brawler.id === 'hornet' ? 940 : 300, 0.06, 'square', brawler.id === 'pip' ? 260 : 180, 0.05);
   burst(hero.x + Math.sin(aim) * 0.7, hero.z + Math.cos(aim) * 0.7, 3, 'spark');
+}
+
+// PUFF: the sac swells while the button is held and pops the moment it is let go. A tap is a stinging
+// little bubble; a full charge is a wall-breaking burst. The size decides the damage, the range and
+// whether it detonates, so charging is a real choice rather than a habit.
+function popPuff() {
+  let c = puffCharge;
+  puffCharge = 0;
+  if (c <= 0.03 || ammo <= 0 || shotT > 0) return;
+  const f = brawler.fire;
+  popCount++;
+  if (run.pfThirdFull && popCount % 3 === 0) c = 1;           // THIRD TIME
+  if (run.pfLowFull && hero.hp < maxHp() * 0.3) c = 1;        // LAST BURST
+  const fullPop = c > 0.96;
+  const frac = ammoFrac();
+  if (!(run.freeFull && fullPop)) ammo--;                      // OVERFILL: a complete sac is free
+  volley++;
+  const power = (fullPop && run.pfFullPower > 0 ? 1 + run.pfFullPower : 1)
+    * (hurtAccum > 0 ? 1 + run.pfHurtPower * Math.min(1, hurtAccum / maxHp()) : 1);
+  hurtAccum = 0;
+  const swell = (0.5 + c * c * 3) * power * (1 + run.pfSize * 0.25);
+  const boost = overdrive > 0 ? 1.6 : 1;
+  const full = 1 + run.fullDamage * frac;
+  const ux = Math.sin(aim), uz = Math.cos(aim);
+  const pellets = run.tapTriple && c < 0.4 ? 3 : 1;
+  const spread = pellets > 1 ? 0.3 : 0;
+  for (let i = 0; i < pellets; i++) {
+    const off = pellets > 1 ? (i - 1) * spread : 0;
+    spawnShot({
+      x: hero.x + ux * 0.55, z: hero.z + uz * 0.55, dx: Math.sin(aim + off), dz: Math.cos(aim + off),
+      speed: f.speed, damage: f.damage * swell * boost * run.damageMul * full * (weakT > 0 ? 0.75 : 1),
+      range: f.range * run.rangeMul * (0.5 + c * 0.7), size: f.size * run.sizeMul * (0.65 + c * 1.4) * (1 + run.pfSize),
+      from: 'player', volley, ammoFrac: frac,
+      pierce: run.railPierce + (run.muts.has('pierce') ? 1 : 0) + (c > 0.5 ? 3 : 0) + run.tapPierce,
+      explosive: c > 0.72,                                    // a sac near bursting takes the room with it
+      expRadius: 1 + run.pfRadius,                            // DETONATE: a full sac bursts wider
+      poison: run.pfPoison > 0, stun: fullPop ? run.pfStun : 0,
+    });
+  }
+  if (run.popHeal > 0) healPlayer(maxHp() * run.popHeal);
+  if (run.pfCarry > 0) puffCharge = c * run.pfCarry;          // IMPATIENCE: half the charge is still in your hands
+  if (run.pfAmmoWave && frac >= 0.99) {                       // POPPING OFF: a full magazine bursts twice
+    for (const o of [...enemies]) if (Math.hypot(o.x - hero.x, o.z - hero.z) < 3.2 + o.radius) playerHit(o, f.damage * 1.6 * run.damageMul, -1);
+    ringFx(hero.x, hero.z, brawler.trim, 0.35, 3.4);
+  }
+  if (run.pfEcho) {                                           // DOUBLE POP
+    const dmg = f.damage * swell * boost * run.damageMul * 0.7;
+    delayed.push({ t: 0.5, fn: () => {
+      ringFx(hero.x, hero.z, brawler.trim, 0.4, 4.2);
+      for (const o of [...enemies]) if (Math.hypot(o.x - hero.x, o.z - hero.z) < 4.2 + o.radius) playerHit(o, dmg, -1);
+      noise(0.25, 0.2, 500);
+    } });
+  }
+  shotT = f.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1);
+  shake = Math.max(shake, 0.05 + c * 0.16);
+  sound(150 + c * 170, 0.1 + c * 0.1, 'sine', 70, 0.09);
+  burst(hero.x + ux * 0.7, hero.z + uz * 0.7, 3 + Math.round(c * 8), 'spark');
+  if (run.popRefund) {                                        // CHEAP SHOT
+    const hits = enemies.filter(o => Math.hypot(o.x - hero.x, o.z - hero.z) < 3.4 + o.radius).length;
+    if (hits >= 3) addAmmo(1);
+  }
+}
+
+// TRILL: two blooms on the ground make a third corner at your feet, and the arc runs the edges.
+function throwBloom() {
+  const f = brawler.fire;
+  const frac = ammoFrac();
+  ammo--;
+  volley++;
+  shotNo++;
+  const ap = aimPoint();
+  const dmg = f.damage * (overdrive > 0 ? 1.6 : 1) * run.damageMul * (1 + run.fullDamage * frac) * (weakT > 0 ? 0.75 : 1);
+  const landed = volley;
+  const lob = (x, z, damage) => throwBomb(hero.x, hero.z, x, z, damage, true, false, {
+    radius: (1.9 + run.bloomSize) * run.explodeRadius, color: brawler.color, volley: landed, size: 0.26,
+    t: Math.max(0.25, 0.9 * (1 - run.bloomFuse)),              // SHORT FUSE: it lands sooner
+    onLand: b => trillBloom(b.tx, b.tz, damage, landed),
+  });
+  lob(ap.x, ap.z, dmg);
+  if (run.bloomDouble && shotNo % 3 === 0) {                   // DOUBLE BLOOM: every third shot throws two
+    const side = aim + Math.PI / 2;
+    lob(clamp(ap.x + Math.sin(side) * 1.4, -ARENA_X + 1, ARENA_X - 1),
+      clamp(ap.z + Math.cos(side) * 1.4, -ARENA_Z + 1, ARENA_Z - 1), dmg * 0.8);
+  }
+  shotT = f.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1);
+  shake = Math.max(shake, 0.05);
+  sound(300, 0.1, 'triangle', 640, 0.07);
+  burst(hero.x + Math.sin(aim) * 0.6, hero.z + Math.cos(aim) * 0.6, 3, 'spark');
+}
+
+// The bloom lands, and once the second one is down the triangle closes between them and you.
+function trillBloom(x, z, dmg, landed) {
+  const R = (1.9 + run.bloomSize) * run.explodeRadius;
+  aoeDamage(x, z, R, dmg, landed);
+  ringFx(x, z, brawler.color, 0.35, R);
+  if (run.bloomPoison > 0) for (const e of [...enemies]) {     // BLOOM POISON: what it catches poisons
+    if (Math.hypot(e.x - x, e.z - z) > R + e.radius) continue;
+    e.poisonT = Math.max(e.poisonT, 4);
+    e.poisonDps = Math.max(e.poisonDps, dmg * 0.16 * (1 + run.poisonBoost));
+  }
+  if (run.bloomFire) dropFlame(x, z, 2.5, false, PALETTE.orange, true);   // BLOOM FIRE
+  if (run.bloomEcho) {                                         // BLOOM ECHO: it pops a second time
+    delayed.push({ t: 0.5, fn: () => {
+      aoeDamage(x, z, R * 1.3, dmg * 0.7, landed);
+      ringFx(x, z, brawler.trim, 0.4, R * 1.3);
+      noise(0.25, 0.2, 700);
+    } });
+  }
+  frogNodes.push({ x, z });
+  if (run.triQuick) {                                          // THIRD CORNER: one bloom is enough to close it
+    const n1 = frogNodes[0];
+    frogNodes = [];
+    const dx = n1.x - hero.x, dz = n1.z - hero.z;
+    const len = Math.hypot(dx, dz) || 1;
+    closeTriangle([{ x: hero.x, z: hero.z }, n1, { x: hero.x - dz / len * 1.8, z: hero.z + dx / len * 1.8 }], dmg, landed);
+    return;
+  }
+  if (frogNodes.length < 2) { sound(420, 0.08, 'triangle', 700, 0.05); return; }
+  const [n1, n2] = frogNodes;
+  frogNodes = [];
+  closeTriangle([hero, n1, n2], dmg, landed);
+}
+
+// Two blooms are down: the arc between them, you, and them closes, and the edges are where it hurts.
+function closeTriangle(pts, dmg, landed) {
+  triangleT = 0.5;
+  for (let i = 0; i < 3; i++) {
+    const a = pts[i], b = pts[(i + 1) % 3];
+    chainFx(a.x, a.z, b.x, b.z, brawler.trim);
+  }
+  const cx = (pts[0].x + pts[1].x + pts[2].x) / 3, cz = (pts[0].z + pts[1].z + pts[2].z) / 3;
+  ringFx(cx, cz, brawler.trim, 0.45, 3.4);
+  const edge = dmg * (1 + run.edgePower), mid = dmg * 0.85 * (1 + run.triMid);
+  const edgeR = 0.85 + run.edgeWidth;
+  for (const e of [...enemies]) {
+    const onEdge = Math.min(
+      segDist(e.x, e.z, pts[0].x, pts[0].z, pts[1].x, pts[1].z),
+      segDist(e.x, e.z, pts[1].x, pts[1].z, pts[2].x, pts[2].z),
+      segDist(e.x, e.z, pts[2].x, pts[2].z, pts[0].x, pts[0].z)) < edgeR + e.radius;
+    if (onEdge) {
+      playerHit(e, edge, landed, run.triCrit);                 // TRIANGLE MASTERY: the edges always bite true
+      if (run.edgeChain > 0) chainFrom(e, edge * 0.5, run.edgeChain);   // EDGE CHAIN
+      if (run.edgeSlow) e.slowT = Math.max(e.slowT, 1.6);     // SWAMP STOMPS: the edges catch
+      if (run.edgePoison) { e.poisonT = Math.max(e.poisonT, 3); e.poisonDps = Math.max(e.poisonDps, edge * 0.2); }
+    } else if (inTriangle(e.x, e.z, pts[0], pts[1], pts[2])) {
+      playerHit(e, mid, landed);
+    }
+  }
+  shake = Math.max(shake, 0.35);
+  noise(0.25, 0.2, 900);
+  sound(760, 0.18, 'square', 300, 0.1);
+}
+
+// HORNET's scout: a stinger you fly by hand. It accelerates the whole time it is out, and it ends
+// the moment it touches something — a bot, a hedge, or the ten seconds running out.
+function updatePeep(dt) {
+  peep.t -= dt;
+  let dx = (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0);
+  let dz = (isHeld('down') ? 1 : 0) - (isHeld('up') ? 1 : 0);
+  if (touchMove.active) {
+    const m = Math.hypot(touchMove.x, touchMove.y);
+    if (m > 0.15) { dx = touchMove.x; dz = touchMove.y; }
+  }
+  if (Math.hypot(dx, dz) > 0.15) {                           // the stick steers it; otherwise it holds its line
+    const want = Math.atan2(dx, dz);
+    let diff = want - peep.a;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    peep.a += clamp(diff, -2.6 * dt, 2.6 * dt);
+  } else if (run.peepHome) {                                  // SCOUT HOME: it curves gently toward the nearest bot
+    const t = nearestEnemyTo(peep.x, peep.z, 9);
+    if (t) {
+      const want = Math.atan2(t.x - peep.x, t.z - peep.z);
+      let diff = want - peep.a;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      peep.a += clamp(diff, -1.3 * dt, 1.3 * dt);
+    }
+  }
+  peep.speed = Math.min(peep.max, peep.speed + peep.accel * dt);
+  const step = peep.speed * dt;
+  peep.travel += step;
+  const nx = peep.x + Math.sin(peep.a) * step, nz = peep.z + Math.cos(peep.a) * step;
+  if (pointInWalls(nx, nz, 0.3)) { detPeep(); return; }
+  peep.x = nx; peep.z = nz;
+  if (peepMesh) {
+    peepMesh.visible = true;
+    peepMesh.position.set(peep.x, 0.55, peep.z);
+    peepMesh.rotation.y = peep.a;
+    peepMesh.scale.setScalar(0.8 + Math.sin(performance.now() / 60) * 0.06);
+  }
+  for (const e of enemies) {
+    if (Math.hypot(e.x - peep.x, e.z - peep.z) < 0.5 + e.radius) { detPeep(); return; }
+  }
+  if (peep.t <= 0) detPeep();
+}
+
+// The scout goes off: AUTOFOCUS pays out the further it flew, and the blast is the whole point.
+function detPeep() {
+  if (!peep) return;
+  const { x, z, damage, a: angle } = peep;
+  peep = null;
+  if (peepMesh) peepMesh.visible = false;
+  const R = 2.6 * run.explodeRadius;
+  for (const e of [...enemies]) {
+    if (Math.hypot(e.x - x, e.z - z) > R + e.radius) continue;
+    playerHit(e, damage, -1, run.peepCrit);                   // SCOUT'S EYE: everything it catches crits
+    if (run.peepPoison > 0) {                                 // SCOUT STING: it leaves a sting behind
+      e.poisonT = Math.max(e.poisonT, 4);
+      e.poisonDps = Math.max(e.poisonDps, damage * 0.18 * (1 + run.poisonBoost));
+    }
+  }
+  if (run.peepSplit) {                                        // SPLIT SCOUT: three blasts, not one
+    for (const off of [-0.9, 0, 0.9]) {
+      spawnShot({
+        x, z, dx: Math.sin(angle + off), dz: Math.cos(angle + off),
+        speed: 12, damage: damage * 0.5, range: 4.5, size: 0.24,
+        from: 'player', volley: -1, explosive: true, child: true, pierce: 0,
+      });
+    }
+  }
+  if (run.peepFire) {                                         // AFTERBURN: the blast leaves fire
+    dropFlame(x, z, 3, false, PALETTE.orange, true);
+    dropFlame(x + 0.7, z - 0.5, 2.5, true, PALETTE.orange, true);
+    dropFlame(x - 0.6, z + 0.6, 2.5, true, PALETTE.orange, true);
+  }
+  if (run.peepAmmo) addAmmo(1);                               // RECALL: bringing it home pays a pip
+  if (run.peepHeal > 0) healPlayer(maxHp() * run.peepHeal);   // FIELD MEDIC
+  ringFx(x, z, brawler.trim, 0.4, 3);
+  burst(x, z, 22, 'kill');
+  shake = Math.max(shake, 0.5);
+  noise(0.35, 0.3, 700);
+  sound(880, 0.3, 'sawtooth', 180, 0.12);
+}
+
+// MEGA BLOOM: three landings, one after the other. The body arcs, the ground takes it.
+function updateHop(dt) {
+  hop.t += dt;
+  const k = Math.min(1, hop.t / hop.dur);
+  heroHop = Math.sin(k * Math.PI) * 1.5;
+  hero.x = hop.fromX + (hop.toX - hop.fromX) * k;
+  hero.z = hop.fromZ + (hop.toZ - hop.fromZ) * k;
+  if (k >= 1) {
+    const { toX, toZ, dmg, radius } = hop;
+    heroHop = 0;
+    const next = hopQueue.shift();
+    hop = next ? Object.assign({ t: 0 }, next) : null;
+    aoeDamage(toX, toZ, radius, dmg);
+    if (run.hopPull) {                                        // MEGA PULL: the landing drags the garden in
+      for (const o of [...enemies]) {
+        const d = Math.hypot(o.x - toX, o.z - toZ);
+        if (d > radius * 1.8 + o.radius || d < 0.05) continue;
+        o.x += (toX - o.x) * 0.6;
+        o.z += (toZ - o.z) * 0.6;
+      }
+    }
+    if (run.superStun > 0) for (const o of [...enemies]) {     // MEGA STUN: each landing roots what it catches
+      if (Math.hypot(o.x - toX, o.z - toZ) < radius + o.radius) pinEnemy(o, run.superStun);
+    }
+    ringFx(toX, toZ, brawler.color, 0.4, radius * 1.6);
+    burst(toX, toZ, 24, 'kill');
+    shake = Math.max(shake, 0.6);
+    noise(0.3, 0.26, 500);
+    sound(240, 0.2, 'square', 80, 0.1);
+    clampArena(hero);
+    collideCircle(hero);
+    if (!hop && !hopQueue.length && run.superAmmo) addAmmo(2);   // MEGA REFRESH: the last landing refills two pips
+  }
+}
+
+function planHop(x, z, dmg, radius, dur = 0.42) {
+  const next = { toX: x, toZ: z, dmg, radius, dur, t: 0, fromX: hero.x, fromZ: hero.z };
+  if (hop) { next.fromX = hop.toX; next.fromZ = hop.toZ; hopQueue.push(next); }
+  else hop = next;
 }
 
 function explodeAt(x, z, radius, damage, exclude = null) {
@@ -933,33 +1408,142 @@ function chainFrom(from, damage, jumps, seen = new Set([from])) {
   seen.add(best);
   chainFx(from.x, from.z, best.x, best.z);
   hurtEnemy(best, damage);
+  if (run.chainSlow > 0) best.slowT = Math.max(best.slowT, 2);
+  if (run.chainHeal > 0) healPlayer(damage * run.chainHeal);
+  if (run.chainRefund > 0 && ++run.chains % run.chainRefund === 0) addAmmo(1);
   chainFrom(best, damage * 0.6, jumps - 1, seen);
 }
 
-function hitEnemy(e, s) {
-  let dmg = s.damage;
-  if (brawler.id === 'grizz' && run.pointBlank > 0 && Math.hypot(e.x - hero.x, e.z - hero.z) < 2.5) dmg *= 1 + run.pointBlank;
+// Distance from a point to a line segment, and a cheap point-in-triangle test. TRILL's arc needs both:
+// a bot on an edge takes the full charge, a bot in the middle takes the soft part of it.
+function segDist(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const len2 = dx * dx + dz * dz;
+  const t = len2 < 1e-9 ? 0 : clamp(((px - ax) * dx + (pz - az) * dz) / len2, 0, 1);
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+
+function inTriangle(px, pz, a, b, c) {
+  const d1 = (px - b.x) * (a.z - b.z) - (a.x - b.x) * (pz - b.z);
+  const d2 = (px - c.x) * (b.z - c.z) - (b.x - c.x) * (pz - c.z);
+  const d3 = (px - a.x) * (c.z - a.z) - (c.x - a.x) * (pz - a.z);
+  const neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(neg && pos);
+}
+
+// Everything a landed attack does to one bot: the shared multipliers, the crit roll, and the payoffs
+// that come back to you. Area effects call this so they scale exactly like a bullet does.
+// `volley` is the shot it belongs to, so a burst still only pays for itself once.
+function playerHit(e, base, volley = -1, force = false) {
+  let dmg = base;
+  run.hits++;
+  const dist = Math.hypot(e.x - hero.x, e.z - hero.z);
+  if (brawler.id === 'grizz' && run.pointBlank > 0 && dist < 2.5) dmg *= 1 + run.pointBlank;
   if (run.lastStand && hero.hp < maxHp() * 0.35) dmg *= 1 + run.lastStandBonus;
   if (run.momentum > 0 && heroMoving) dmg *= 1 + run.momentum;
-  if (run.firstBlood > 0 && e.hp >= e.maxHp) dmg *= 1 + run.firstBlood;   // HUNTER
-  if (run.longShot > 0) dmg *= 1 + run.longShot * Math.min(1, Math.hypot(e.x - hero.x, e.z - hero.z) / 12);
-  const crit = random() < run.crit;
+  if (rageT > 0) dmg *= 1 + rageAmt;                          // CHARGING BULL
+  if (speedT > 0) dmg *= 1 + speedAmt * 0.5;                  // HASTE: mostly for the feet, a little for the blade
+  if (run.firstBlood > 0 && e.hp >= e.maxHp) dmg *= 1 + run.firstBlood;
+  if (run.longShot > 0) dmg *= 1 + run.longShot * Math.min(1, dist / 12);
+  if (run.dangerPower > 0 && hero.hp < maxHp() * 0.4) dmg *= 1 + run.dangerPower;   // GAMBLE
+  if (run.coldPower > 0 && sinceHit > 4) dmg *= 1 + run.coldPower;                  // OPPORTUNIST
+  if (run.closePower > 0 && dist < 2) dmg *= 1 + run.closePower;                    // REAP
+  if (run.movePower > 0 && heroMoving) dmg *= 1 + run.movePower;                    // ESCAPE VELOCITY
+  if (run.arcPower > 0) dmg *= 1 + run.arcPower;                                    // HIGH ARC
+  if (run.lastPipPower > 0 && ammo <= 1) dmg *= 1 + run.lastPipPower;
+  if (run.soloPower > 0 && enemies.every(o => o === e || Math.hypot(o.x - hero.x, o.z - hero.z) > 4)) dmg *= 1 + run.soloPower;
+  if (run.bleedPower > 0 && (e.bleedT ?? 0) > 0) dmg *= 1 + run.bleedPower;
+  if (run.poisonPower > 0 && e.poisonT > 0) dmg *= 1 + run.poisonPower;
+  if (run.markPower > 0 && (e.markT ?? 0) > 0) dmg *= 1 + run.markPower;
+  if (run.scoutMark > 0 && (e.scoutT ?? 0) > 0) dmg *= 1 + run.scoutMark;
+  if (run.rampHit > 0) { e.ramp = Math.min(5, (e.ramp ?? 0) + 1); dmg *= 1 + run.rampHit * (e.ramp - 1); }
+  if (run.midPower > 0 && e.__mid) dmg *= 1 + run.midPower;
+  const autoCrit = run.autoCrit > 0 && (run.hits % run.autoCrit) === run.autoCrit - 1;
+  const far = run.headshot > 0 && dist > 10 && random() < run.headshot;   // NEEDLE EYE / FAR SIGHT
+  const crit = random() < run.crit || nextCrit || force || autoCrit || far;
   if (crit) dmg *= 2;
+  if (run.firstRoot > 0 && volley >= 0 && volley !== rootedVolley) {   // SPARK GAP ROOT: the first bot of the volley
+    rootedVolley = volley;
+    e.slowT = Math.max(e.slowT, 2);
+    rootRingAt(e);
+  }
   hurtEnemy(e, dmg, crit);
-  if (crit && run.critHeal > 0) healPlayer(dmg * run.critHeal);   // VAMPIRE CRIT
-  if (run.quickRefund > 0 && ++run.hits % run.quickRefund === 0) addAmmo(1);
-  if (run.gripChance > 0 && random() < run.gripChance) e.slowT = Math.max(e.slowT, 1.5);
-  if (!s.refunded && s.volley !== refundedVolley) {          // landing a shot pays for part of the next pip
-    s.refunded = true;
-    refundedVolley = s.volley;
+  if (run.lowDouble && hero.hp < maxHp() * 0.3) hurtEnemy(e, dmg);   // CRIMSON: below a third, the claws come twice
+  if (run.closeDouble && dist < 2) hurtEnemy(e, dmg * 0.6);   // GRIND: a second bite out of anything up close
+  if (run.lowSlow > 0 && e.hp > 0 && e.hp < e.maxHp * 0.5) e.slowT = Math.max(e.slowT, run.lowSlow);   // OPEN WOUND
+  if (run.bleedDps > 0) {                                      // CLAW MARKS: claws that land make bots bleed
+    e.bleedT = 3 + run.poisonDuration;
+    e.bleedDps = Math.max(e.bleedDps ?? 0, run.bleedDps * run.damageMul * (1 + run.bleedStack));
+  }
+  if (run.bleedHeal > 0 && (e.bleedT ?? 0) > 0) healPlayer(dmg * run.bleedHeal);   // THIRST
+  if (crit && run.critBleed > 0) { e.bleedT = 3; e.bleedDps = Math.max(e.bleedDps ?? 0, dmg * 0.3 * (1 + run.bleedStack)); }
+  if (crit && run.critPoison > 0) { e.poisonT = 3 + run.poisonDuration; e.poisonDps = Math.max(e.poisonDps, dmg * 0.2); }
+  if (run.lowHeal > 0 && e.hp < e.maxHp * 0.4) healPlayer(dmg * run.lowHeal);
+  if (run.fullHeal > 0 && e.hp >= e.maxHp) healPlayer(dmg * run.fullHeal);
+  if (run.midPower > 0) e.__mid = false;
+  if (crit && run.critHeal > 0) healPlayer(dmg * run.critHeal);
+  if (volley >= 0 && volley !== refundedVolley) {            // landing it pays for part of the next pip
+    refundedVolley = volley;
     addAmmo(refundPerShot(brawler, run));
   }
-  if (run.overflow) chargeSuper(brawler.charge * 1.5 * s.ammoFrac);   // OVERFLOW: a little more charge with more ammo
+  if (run.quickRefund > 0 && run.hits % run.quickRefund === 0) addAmmo(1);
+  if (run.gripChance > 0 && random() < run.gripChance) e.slowT = Math.max(e.slowT, 1.5);
+  if (run.overflow) chargeSuper(brawler.charge * 1.5 * ammoFrac());
   if (run.lifesteal > 0) healPlayer(dmg * run.lifesteal);
-  if (s.poison || run.poisonShots) { e.poisonT = 3; e.poisonDps = Math.max(e.poisonDps, dmg * 0.16 * (1 + run.poisonBoost)); }
+  if (run.poisonShots) { e.poisonT = 3 + run.poisonDuration; e.poisonDps = Math.max(e.poisonDps, dmg * 0.16 * (1 + run.poisonBoost)); }
+  if (run.muts.has('chain')) chainFrom(e, dmg * 0.5, run.chainJumps);
+  if (run.forkHits > 0 && (run.hits % run.forkHits) === run.forkHits - 1) chainFrom(e, dmg * 0.45, 2);
+  if (crit && run.critChain) chainFrom(e, dmg * 0.4, 1);
+  return dmg;
+}
+
+// One burst of area damage, resolved the same way a bullet would.
+function aoeDamage(x, z, radius, base, volley = -1) {
+  for (const e of [...enemies]) {
+    if (Math.hypot(e.x - x, e.z - z) < radius + e.radius) playerHit(e, base, volley);
+  }
+}
+
+function hitEnemy(e, s) {
+  if (s.mid) e.__mid = true;                                 // the centre stinger of a converging volley
+  const dmg = playerHit(e, s.damage, s.volley, s.meet && run.meetCrit);
+  if (s.meet && run.meetPoison > 0) { e.poisonT = 3 + run.poisonDuration; e.poisonDps = Math.max(e.poisonDps, dmg * 0.2); }
+  if (s.poison || run.poisonShots) { e.poisonT = 3 + run.poisonDuration; e.poisonDps = Math.max(e.poisonDps, dmg * 0.16 * (1 + run.poisonBoost)); }
+  if (s.bleed) { e.bleedT = 3 + run.poisonDuration; e.bleedDps = Math.max(e.bleedDps ?? 0, s.bleed * (1 + run.bleedStack)); }
+  if (s.stun > 0) { e.slowT = Math.max(e.slowT, s.stun * 2); e.shotT = Math.max(e.shotT, s.stun); e.windT = 0; }
   if (s.frost) e.slowT = 1.5;
-  if (s.explosive) explodeAt(s.x, s.z, 1.7 * run.explodeRadius, dmg * run.explodeDamage * (brawler.explodeMul ?? 1), e);
-  if (s.chain) chainFrom(e, dmg * 0.5, run.chainJumps);
+  if (run.hitSlow > 0) e.slowT = Math.max(e.slowT, run.hitSlow);
+  if (run.hitBramble && !s.child) growBramble(e.x, e.z);
+  if (s.explosive) {
+    const grow = 1 + run.explodeGrow * Math.min(6, enemies.length);
+    const R = 1.7 * run.explodeRadius * (s.expRadius ?? 1);
+    explodeAt(s.x, s.z, R, dmg * run.explodeDamage * (brawler.explodeMul ?? 1) * grow, e);
+    if (run.explodeKnock > 0) knockFrom(s.x, s.z, 2.2 * run.explodeKnock, e);
+    if (run.explodeSlow > 0) for (const o of enemies) if (Math.hypot(o.x - s.x, o.z - s.z) < 2.2) o.slowT = Math.max(o.slowT, run.explodeSlow);
+    if (s.poisonCloud) for (const o of enemies) {              // STICKY SPORES: the burst leaves a poisoned ground
+      if (Math.hypot(o.x - s.x, o.z - s.z) > R + o.radius) continue;
+      o.poisonT = Math.max(o.poisonT, 3 + run.poisonDuration);
+      o.poisonDps = Math.max(o.poisonDps, dmg * 0.14 * (1 + run.poisonBoost));
+    }
+    if (run.podBurn > 0 && s.lob) {                            // INCENDIARY: pods that land burn what they catch
+      for (const o of enemies) {
+        if (Math.hypot(o.x - s.x, o.z - s.z) > R + o.radius) continue;
+        o.poisonT = Math.max(o.poisonT, 3 + run.poisonDuration);
+        o.poisonDps = Math.max(o.poisonDps, dmg * 0.12 * (1 + run.poisonBoost));
+      }
+    }
+  }
+  if (s.chain || (run.closeChain && Math.hypot(e.x - hero.x, e.z - hero.z) < 2)) chainFrom(e, dmg * 0.5, run.chainJumps);
+  if (run.pierceSplit && s.from === 'player' && !s.child) {
+    const base = Math.atan2(s.dx, s.dz);
+    for (const off of [-0.45, 0.45]) {
+      spawnShot({
+        x: s.x, z: s.z, dx: Math.sin(base + off), dz: Math.cos(base + off),
+        speed: s.speed, damage: s.damage * 0.55, range: 3.5, size: s.size * 0.8, from: 'player', volley: s.volley,
+        split: false, boomerang: false, child: true, pierce: 1,
+      });
+    }
+  }
   if (s.split && !s.child) {
     const base = Math.atan2(s.dx, s.dz);
     for (const off of [-0.4, 0.4]) {
@@ -970,13 +1554,63 @@ function hitEnemy(e, s) {
       });
     }
   }
+  if (e.hp <= 0) {                                           // cards that answer to a kill under the needle
+    if (run.pierceRoot) {
+      const next = nearestEnemyTo(s.x, s.z, 6);
+      if (next) { next.slowT = Math.max(next.slowT, 3); rootRingAt(next); }
+    }
+    if (run.killPierce && s.pierce >= 0) s.pierce += 1;
+    if (run.killBounce) s.ricochet = Math.max(s.ricochet, 1);
+    if (run.shotSplit) {
+      const base = Math.atan2(s.dx, s.dz);
+      for (const off of [-0.6, 0.6]) {
+        spawnShot({ x: s.x, z: s.z, dx: Math.sin(base + off), dz: Math.cos(base + off),
+          speed: s.speed, damage: s.damage * 0.5, range: 4, size: s.size, from: 'player', volley: s.volley, child: true });
+      }
+    }
+    if (run.explodeKillRefund > 0 && s.explosive && kills % run.explodeKillRefund === 0) addAmmo(1);
+  }
+}
+
+// A quick visual for a rooted bot, shared by the cards that pin things in place.
+function rootRingAt(e) {
+  const m = flat(new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 20), new THREE.MeshBasicMaterial({ color: PALETTE.green, transparent: true, opacity: 0.8, depthWrite: false })));
+  m.position.set(e.x, 0.07, e.z);
+  addEffect(m, 0.5, 1.6);
+}
+
+// A shove that comes from a point, used by the explosions that push back.
+function knockFrom(x, z, force, exclude = null) {
+  for (const o of [...enemies]) {
+    if (o === exclude) continue;
+    const dx = o.x - x, dz = o.z - z;
+    const d = Math.hypot(dx, dz) || 1;
+    if (d > 3.4) continue;
+    o.kbX = (dx / d) * force * 6;
+    o.kbZ = (dz / d) * force * 6;
+    o.kbT = 0.3;
+  }
 }
 
 function updateShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
     const s = shots[i];
 
-    if (s.homing) {
+    if (s.home) {                                             // a converging stinger: out wide, then back to the line
+      const tx = s.home.x - s.x, tz = s.home.z - s.z;
+      const td = Math.hypot(tx, tz);
+      if (td < 0.4) s.home = null;                            // it met its mark; from here it flies straight on
+      else {
+        const want = Math.atan2(tx, tz), have = Math.atan2(s.dx, s.dz);
+        let diff = want - have;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const turn = clamp(diff, -3.4 * dt, 3.4 * dt);
+        s.dx = Math.sin(have + turn);
+        s.dz = Math.cos(have + turn);
+      }
+    }
+    if (s.homing && s.left <= s.maxLeft / 3) {                 // guiding only bites in the last third of the flight
       const target = nearestEnemyTo(s.x, s.z, 5.5);
       if (target) {
         const want = Math.atan2(target.x - s.x, target.z - s.z);
@@ -984,7 +1618,20 @@ function updateShots(dt) {
         let diff = want - have;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        const turn = clamp(diff, -1.6 * dt, 1.6 * dt);      // barely a nudge: it helps a near miss, nothing more
+        const turn = clamp(diff, -(1.6 + run.homingTurn * 1.6) * dt, (1.6 + run.homingTurn * 1.6) * dt);   // barely a nudge: it helps a near miss, nothing more
+        s.dx = Math.sin(have + turn);
+        s.dz = Math.cos(have + turn);
+      }
+    }
+    if (s.gentle && s.left <= s.maxLeft / 3) {               // WIND CALL / DRIFT: a lazy bend in the last third only
+      const target = nearestEnemyTo(s.x, s.z, 7);
+      if (target) {
+        const want = Math.atan2(target.x - s.x, target.z - s.z);
+        const have = Math.atan2(s.dx, s.dz);
+        let diff = want - have;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const turn = clamp(diff, -0.9 * dt, 0.9 * dt);
         s.dx = Math.sin(have + turn);
         s.dz = Math.cos(have + turn);
       }
@@ -1002,13 +1649,17 @@ function updateShots(dt) {
     s.z += s.dz * step;
     s.left -= step;
     s.mesh.position.set(s.x, 0.45, s.z);
+    if (s.lob && s.from === 'player' && run.podHome) {         // AUTOPILOT: the pod drifts toward the nearest bot
+      const tgt = nearestEnemyTo(s.x, s.z, 12);
+      if (tgt) { s.x += (tgt.x - s.x) * 0.7 * dt; s.z += (tgt.z - s.z) * 0.7 * dt; }
+    }
     if (s.trail) {                                           // the cannoneer's balls drag fire
       s.trailT -= dt;
-      if (s.trailT <= 0) { s.trailT = 0.12; dropFlame(s.x, s.z, 1.5, true); }
+      if (s.trailT <= 0) { s.trailT = 0.12; dropFlame(s.x, s.z, 1.5, true, PALETTE.orange, s.from === 'player'); }
     }
     if (s.lob) {                                             // a lobbed pod arcs, then drops
       const t = clamp(1 - Math.max(0, s.left) / s.maxLeft, 0, 1);
-      s.mesh.position.y = 0.45 + Math.sin(t * Math.PI) * 1.15;
+      s.mesh.position.y = 0.45 + Math.sin(t * Math.PI) * (s.flat ? 0.3 : 1.15);
     }
 
     let dead = false;
@@ -1017,16 +1668,35 @@ function updateShots(dt) {
       s.left = 40;
       s.hitSet.clear();
     } else if (s.left <= 0) {
-      dead = true;
-      if (s.lob && s.explosive && s.from === 'player') {     // a pod that lands short still bursts
-        explodeAt(s.x, s.z, 1.7 * run.explodeRadius, s.damage * run.explodeDamage * (brawler.explodeMul ?? 1));
-        if (run.clusterPods) {                               // CLUSTER PODS: and throws shrapnel
-          for (const off of [-0.7, 0.7]) {
-            spawnShot({
-              x: s.x, z: s.z, dx: Math.sin(aim + off), dz: Math.cos(aim + off),
-              speed: 11, damage: s.damage * 0.4, range: 3, size: s.size * 0.7,
-              from: 'player', explosive: true, child: true,
-            });
+      if (s.from === 'player' && !s.flown && run.overfly > 0) {   // HORIZON: it keeps going past its range
+        s.flown = true;
+        s.left = run.overfly;
+        s.speed *= 0.7;
+      } else {
+        dead = true;
+        if (s.lob && s.explosive && s.from === 'player') {     // a pod that lands short still bursts
+          const px = s.x, pz = s.z;
+          const podDmg = s.damage * run.explodeDamage * (brawler.explodeMul ?? 1);
+          const armed = run.contactPods || (run.podMine && s.hits === 0);   // CONTACT FUSE / LAND MINE
+          if (armed) {
+            armPod(px, pz, run.contactPods ? 4 : 6, podDmg);   // it waits for something to step on it
+          } else {
+            explodeAt(px, pz, 1.7 * run.explodeRadius, podDmg);
+            if (run.podScorch > 0) dropFlame(px, pz, run.podScorch, false, PALETTE.orange, true);   // MAGMA
+            if (run.podEcho > 0) delayed.push({ t: 0.5, fn: () => {   // AIRBURST: it pops a second, wider time
+              explodeAt(px, pz, 2.6 * run.explodeRadius, podDmg * 0.8);
+              ringFx(px, pz, PALETTE.orange, 0.35, 2.6);
+              noise(0.3, 0.24, 500);
+            } });
+            if (run.clusterPods) {                               // CLUSTER PODS: and throws shrapnel
+              for (const off of [-0.7, 0.7]) {
+                spawnShot({
+                  x: s.x, z: s.z, dx: Math.sin(aim + off), dz: Math.cos(aim + off),
+                  speed: 11, damage: s.damage * 0.4, range: 3, size: s.size * 0.7,
+                  from: 'player', explosive: true, child: true,
+                });
+              }
+            }
           }
         }
       }
@@ -1060,6 +1730,7 @@ function updateShots(dt) {
         const rr = e.radius + s.size;
         if ((e.x - s.x) ** 2 + (e.z - s.z) ** 2 < rr * rr) {
           hitEnemy(e, s);
+          s.hits++;
           if (s.pierce > 0) { s.pierce--; s.hitSet.add(e); }
           else dead = true;
           break;
@@ -1089,23 +1760,37 @@ function updateShots(dt) {
 // ---------------------------------------------------------------------------
 // Bombs
 // ---------------------------------------------------------------------------
-function throwBomb(x, z, tx, tz, damage, friendly = false, fire = false) {
+function throwBomb(x, z, tx, tz, damage, friendly = false, fire = false, opt = {}) {
   const mesh = new THREE.Mesh(geo.bullet, bombMat);
-  mesh.scale.setScalar(0.2);
+  mesh.scale.setScalar(opt.size ?? 0.2);
   mesh.position.set(x, 0.6, z);
   scene.add(mesh);
-  const ring = flat(new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 24), new THREE.MeshBasicMaterial({ color: friendly ? PALETTE.orange : PALETTE.red, transparent: true, opacity: 0.3, side: THREE.DoubleSide })));
+  const color = opt.color ?? (friendly ? PALETTE.orange : PALETTE.red);
+  const ring = flat(new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, side: THREE.DoubleSide })));
   ring.position.set(tx, 0.04, tz);
   ring.scale.setScalar(0.4);
   scene.add(ring);
-  bombs.push({ x, z, tx, tz, t: 0.9, radius: 1.7, damage, mesh, ring, friendly, fire });
+  let t = opt.t ?? 0.9;
+  if (friendly && opt.meteor && run.meteorSpeed > 0) t /= (1 + run.meteorSpeed);   // FAST FALLOUT
+  bombs.push({ x, z, tx, tz, t, t0: t, radius: opt.radius ?? 1.7, damage, mesh, ring, friendly, fire,
+    volley: opt.volley ?? -1, color, hitFn: opt.hitFn ?? null, onLand: opt.onLand ?? null, noBurst: !!opt.noBurst,
+    home: friendly && run.bloomHome });                       // HOMING BLOOM: it drifts toward the nearest bot
 }
 
 function updateBombs(dt) {
   for (let i = bombs.length - 1; i >= 0; i--) {
     const b = bombs[i];
     b.t -= dt;
-    const k = 1 - Math.max(0, b.t) / 0.9;
+    const total = b.t0 ?? 0.9;
+    const k = 1 - Math.max(0, b.t) / total;
+    if (b.home) {                                             // HOMING BLOOM: it drifts toward the nearest bot
+      const tgt = nearestEnemyTo(b.x, b.z, 14);
+      if (tgt) {
+        b.tx += (tgt.x - b.tx) * Math.min(1, 1.1 * dt);
+        b.tz += (tgt.z - b.tz) * Math.min(1, 1.1 * dt);
+        b.ring.position.set(b.tx, 0.04, b.tz);
+      }
+    }
     b.mesh.position.set(b.x + (b.tx - b.x) * k, 0.6 + Math.sin(k * Math.PI) * 1.2, b.z + (b.tz - b.z) * k);
     b.ring.scale.setScalar(0.4 + k * b.radius);
     b.ring.material.opacity = 0.25 + k * 0.5;
@@ -1114,14 +1799,17 @@ function updateBombs(dt) {
       scene.remove(b.ring);
       b.ring.material.dispose();
       bombs.splice(i, 1);
-      if (b.friendly) {                                       // your own ordnance lands on bots
+      if (b.hitFn) {                                          // a bloom that answers to its own rules
+        b.hitFn(b);
+      } else if (b.friendly) {                                // your own ordnance lands on bots
         for (const e of [...enemies]) {
-          if (Math.hypot(e.x - b.tx, e.z - b.tz) < b.radius + e.radius) hurtEnemy(e, b.damage);
+          if (Math.hypot(e.x - b.tx, e.z - b.tz) < b.radius + e.radius) playerHit(e, b.damage, b.volley);
         }
       } else if (Math.hypot(hero.x - b.tx, hero.z - b.tz) < b.radius + hero.radius) hurtPlayer(b.damage, b.fire ? 'Fire bomb' : 'Bomb');
-      burst(b.tx, b.tz, 16, b.friendly ? 'kill' : 'hurt');
-      ringFx(b.tx, b.tz, b.friendly ? PALETTE.orange : PALETTE.red, 0.3, b.radius);
-      if (b.fire) { dropFlame(b.tx, b.tz, 3.5); dropFlame(b.tx + 0.6, b.tz - 0.4, 2.5, true); dropFlame(b.tx - 0.5, b.tz + 0.5, 2.5, true); }
+      if (b.onLand) b.onLand(b);
+      if (!b.noBurst) burst(b.tx, b.tz, 16, b.friendly ? 'kill' : 'hurt');
+      ringFx(b.tx, b.tz, b.color ?? (b.friendly ? PALETTE.orange : PALETTE.red), 0.3, b.radius);
+      if (b.fire) { dropFlame(b.tx, b.tz, 3.5, false, PALETTE.orange, b.friendly); dropFlame(b.tx + 0.6, b.tz - 0.4, 2.5, true, PALETTE.orange, b.friendly); dropFlame(b.tx - 0.5, b.tz + 0.5, 2.5, true, PALETTE.orange, b.friendly); }
       noise(0.35, 0.3, 400);
       shake = 0.4;
       if (state !== 'playing') return;
@@ -1132,8 +1820,38 @@ function updateBombs(dt) {
 // ---------------------------------------------------------------------------
 // Damage
 // ---------------------------------------------------------------------------
+// CONTACT FUSE / LAND MINE: a pod that lands waits for something to walk over it.
+function armPod(x, z, life, dmg) {
+  const ring = flat(new THREE.Mesh(new THREE.RingGeometry(0.55, 0.9, 18), new THREE.MeshBasicMaterial({ color: PALETTE.orange, transparent: true, opacity: 0.6, side: THREE.DoubleSide })));
+  ring.position.set(x, 0.05, z);
+  scene.add(ring);
+  podMines.push({ x, z, t: life, dmg, ring });
+}
+
+function updatePodMines(dt) {
+  for (let i = podMines.length - 1; i >= 0; i--) {
+    const m = podMines[i];
+    m.t -= dt;
+    m.ring.scale.setScalar(1 + Math.sin(performance.now() / 130) * 0.1);
+    const stepped = enemies.some(e => Math.hypot(e.x - m.x, e.z - m.z) < 1.4 + e.radius);
+    if (stepped || m.t <= 0) {
+      scene.remove(m.ring);
+      m.ring.material.dispose();
+      podMines.splice(i, 1);
+      if (stepped) {                                          // only a footstep sets it off; a quiet pod expires
+        explodeAt(m.x, m.z, 1.9 * run.explodeRadius, m.dmg);
+        if (run.podScorch > 0) dropFlame(m.x, m.z, run.podScorch, false, PALETTE.orange, true);
+        burst(m.x, m.z, 14, 'kill');
+        ringFx(m.x, m.z, PALETTE.orange, 0.3, 2);
+        noise(0.3, 0.24, 400);
+        shake = Math.max(shake, 0.3);
+      }
+    }
+  }
+}
+
 // Supers charge slowly on purpose: they are the big payoff, not a filler.
-const SUPER_GAIN = 0.75;                    // the overall throttle on every source of super charge
+const SUPER_GAIN = 0.42;                    // the overall throttle on every source of super charge
 function chargeSuper(n) {
   superCharge = Math.min(1, superCharge + n * run.superRateMul * SUPER_GAIN);
 }
@@ -1175,6 +1893,34 @@ function killEnemy(e) {
   score += Math.round(100 * combo * (1 + run.scoreMul));
   if (combo > 1) sound(420 + combo * 55, 0.07, 'triangle', 640 + combo * 70, 0.05);   // the tempo keeps rising
   chargeSuper(0.01);
+  if (run.killSuper > 0) chargeSuper(run.killSuper);
+  if (run.killSpeed > 0) { speedT = 2; speedAmt = run.killSpeed; }
+  if (run.killShield > 0) shieldT = Math.max(shieldT, run.killShield);
+  if (run.killReady) shotT = 0;
+  if (run.killCrit) nextCrit = true;
+  if (run.killPower > 0) killPowerNext = run.killPower;
+  if (run.killBloom > 0) healPlayer(run.killBloom);
+  if (run.killRage > 0) { rageT = 4; rageAmt = run.killRage; }
+  if (run.lockSpread) spreadLock = true;
+  if (run.killPulse > 0) {                                   // TREMOR
+    ringFx(e.x, e.z, brawler.color, 0.3, 3);
+    for (const o of [...enemies]) if (Math.hypot(o.x - e.x, o.z - e.z) < 3) hurtEnemy(o, run.killPulse);
+  }
+  if (run.killBramble && !pointInWalls(e.x, e.z, 0.6)) growBramble(e.x, e.z);
+  if (run.killPod) throwBomb(e.x, e.z, e.x, e.z, 420 * run.damageMul, true, false, { radius: 1.7, color: brawler.color, volley: -1 });
+  if (run.deathBloom) explodeAt(e.x, e.z, 2.1 * run.explodeRadius, 520 * run.damageMul);
+  if (run.deathBleed > 0) {
+    for (const o of [...enemies]) if (Math.hypot(o.x - e.x, o.z - e.z) < 3) { o.bleedT = 3; o.bleedDps = Math.max(o.bleedDps ?? 0, run.deathBleed); }
+  }
+  if (run.poisonKillHeal > 0 && e.poisonT > 0) healPlayer(maxHp() * run.poisonKillHeal);
+  if (run.dashRecycle > 0 && kills % run.dashRecycle === 0 && dashCharges < DASH_CHARGES) {
+    dashCharges++;
+    ringFx(hero.x, hero.z, PALETTE.cyan, 0.3, 2);
+    sound(660, 0.1, 'triangle', 990, 0.06);
+  }
+  if (run.cullSuper > 0) superCharge = Math.min(1, superCharge + run.cullSuper * 0.5 * SUPER_GAIN / 0.75);
+  if (run.cullSpeed > 0) { speedT = 3; speedAmt = run.cullSpeed; }
+  if (run.rushKillHeal > 0 && hero.hp < maxHp() * 0.5) healPlayer(maxHp() * run.rushKillHeal);
   if (run.killHeal) healPlayer(run.killHeal);
   if (run.killHealPct > 0) healPlayer(maxHp() * run.killHealPct);
   if (run.killReset && dashCharges < DASH_CHARGES) {          // KILL CHAIN
@@ -1201,6 +1947,7 @@ function healPlayer(amount) {
   hero.hp = Math.min(maxHp(), hero.hp + amount);
   const got = hero.hp - before;
   if (got > 1) floatText(`+${Math.round(got)}`, PALETTE.green, hero.x, hero.z, 'heal');
+  if (run.overhealSuper && amount > got + 1) chargeSuper((amount - got) / maxHp() * 0.6);   // CATALYST
 }
 
 function weakenPlayer(seconds) {
@@ -1213,6 +1960,7 @@ function weakenPlayer(seconds) {
 
 function hurtPlayer(amount, source) {
   if (hero.hp <= 0 || grace > 0) return;
+  if (hop) return;                                            // MEGA BLOOM: airborne, the garden cannot reach
   if (dashT > 0) {                                           // a dash slips through attacks entirely
     burst(hero.x, hero.z, 3, 'ghost');
     if (run.dashCharge) {                                   // PERFECT PARRY: and feeds your super
@@ -1221,10 +1969,45 @@ function hurtPlayer(amount, source) {
     }
     return;
   }
+  if (run.waveShield && !waveShieldUsed) {                  // WOODSKIN: the garden's first bite does not count
+    waveShieldUsed = true;
+    ringFx(hero.x, hero.z, brawler.trim, 0.4, 3.4);
+    burst(hero.x, hero.z, 14, 'ghost');
+    sound(700, 0.12, 'triangle', 1200, 0.07);
+    return;
+  }
+  let dmg = amount;
+  if (run.hurtTaken > 0) dmg *= 1 + run.hurtTaken;          // GLASS WINGS
+  if (run.stillArmor > 0 && stillT > 1.5) dmg *= 1 - run.stillArmor;
+  if (run.lowArmor > 0 && hero.hp < maxHp() * 0.35) dmg *= 1 - run.lowArmor;
+  if (run.readyArmor > 0 && superCharge >= 1) dmg *= 1 - run.readyArmor;
+  if (run.pfArmor > 0 && puffCharge > 0) dmg *= 1 - run.pfArmor;
+  if (run.absorbCd > 0 && absorbT <= 0) {                   // IRON HIDE: one blow in every window is half
+    absorbT = run.absorbCd;
+    dmg *= 0.5;
+    ringFx(hero.x, hero.z, PALETTE.foreground, 0.3, 2.4);
+  }
+  amount = Math.max(0, dmg);
+  hurtAccum += amount;                                       // VENGEANCE: it all goes into the next sac
   if (shieldT > 0) amount *= 0.45;                          // Bloom shrugs off the worst of it
   run.damageTaken += Math.min(amount, hero.hp);
+  if (brawler.rage) chargeSuper(Math.min(amount, hero.hp) / maxHp() / brawler.rage / run.rageRate);   // the sac feeds on what it takes
   lastHit = source.toUpperCase() + ' · ' + Math.round(amount) + ' damage';
   hero.hp -= amount;
+  if (run.hurtReady) shotT = 0;                             // RETURN FIRE
+  if (run.hurtChain > 0) {                                  // DISCHARGE
+    ringFx(hero.x, hero.z, PALETTE.yellow, 0.3, 3);
+    for (const o of [...enemies]) if (Math.hypot(o.x - hero.x, o.z - hero.z) < 3) chainFrom(hero, amount * run.hurtChain, 1, new Set());
+  }
+  if (run.braceReflect > 0 && stillT > 1.5) {               // COUNTERSTANCE: standing your ground
+    ringFx(hero.x, hero.z, PALETTE.green, 0.25, 2.2);
+    for (const o of [...enemies]) if (Math.hypot(o.x - hero.x, o.z - hero.z) < 3.4) hurtEnemy(o, amount * run.braceReflect);
+  }
+  if (run.dashReflect > 0 && dashReflectT > 0) {            // MIRROR: the blow comes back at all of them
+    dashReflectT = 0;
+    ringFx(hero.x, hero.z, PALETTE.magenta, 0.3, 3.4);
+    for (const o of [...enemies]) if (Math.hypot(o.x - hero.x, o.z - hero.z) < 4) hurtEnemy(o, amount * run.dashReflect);
+  }
   if (shieldT > 0 && run.reflect > 0) {                     // THORNSKIN: the shell bites back
     ringFx(hero.x, hero.z, PALETTE.green, 0.25, 2.2);
     for (const o of [...enemies]) {
@@ -1243,6 +2026,15 @@ function hurtPlayer(amount, source) {
   noise(0.2, 0.2, 350);
   sound(120, 0.15, 'sine', 60, 0.1);
   burst(hero.x, hero.z, 8, 'hurt');
+  if (hero.hp <= 0 && run.waveGrit && !waveGritUsed) {       // UNDYING: not this wave
+    waveGritUsed = true;
+    hero.hp = 1;
+    ringFx(hero.x, hero.z, PALETTE.green, 0.6, 5);
+    burst(hero.x, hero.z, 24, 'heal');
+    banner('HANGING ON');
+    sound(400, 0.4, 'triangle', 800, 0.12);
+    return;
+  }
   if (hero.hp <= 0 && run.secondChance) {                     // SECOND CHANCE: one rescue a run
     run.secondChance = false;
     hero.hp = maxHp() * 0.35;
@@ -1263,37 +2055,78 @@ function hurtPlayer(amount, source) {
 // ---------------------------------------------------------------------------
 // Supers
 // ---------------------------------------------------------------------------
-function castSuper() {
-  superCharge = 0;
-  superReadyPrev = false;
-  if (run.superReset) {                                       // SUPER CONDUCTOR
-    if (dashCharges < DASH_CHARGES) ringFx(hero.x, hero.z, PALETTE.cyan, 0.3, 2.4);
-    dashCharges = DASH_CHARGES;
+// A rooted bot, shared by every card that pins things in place.
+function pinEnemy(e, secs) {
+  e.slowT = Math.max(e.slowT, secs * 2);
+  e.shotT = Math.max(e.shotT, secs);
+  e.windT = 0;
+  rootRingAt(e);
+}
+
+// Every super routes its victims through here, so the cards that only care about
+// "something my super touched" work the same on all twelve kits.
+function superVictim(e, dmg) {
+  hurtEnemy(e, dmg * (run.superCrit ? 2 : 1), run.superCrit);   // DEAD EYE RAIL / DEADSHOT
+  if (run.superSlow > 0) e.slowT = Math.max(e.slowT, 1 + run.superSlow);   // SHOCKWAVE
+  if (run.superStun > 0) pinEnemy(e, run.superStun);            // STUNNING ROAR / GROUNDING / BULLHORN
+  if (run.superHitHeal > 0) healPlayer(maxHp() * run.superHitHeal);   // BACKHAND
+}
+
+// The shove a super gives: SEISMIC and SHOCKWAVE make it throw harder, INWARD PULL turns it around.
+function superShove(e, ux, uz, force) {
+  const k = force * (1 + run.knockMul);
+  if (run.superPull) { e.x -= ux * k; e.z -= uz * k; }          // pulled toward you instead of thrown away
+  else { e.x += ux * k; e.z += uz * k; }
+}
+
+function castSuper(echo = false) {
+  const S = (1 + rampForWave(wave) * 1.5) * (1 + run.superDamage) * (echo ? 0.55 : 1);   // supers outrun the garden, and keep meaning
+  if (!echo) {
+    superCharge = 0;
+    superReadyPrev = false;
+    if (run.superReset) {                                       // SUPER CONDUCTOR
+      if (dashCharges < DASH_CHARGES) ringFx(hero.x, hero.z, PALETTE.cyan, 0.3, 2.4);
+      dashCharges = DASH_CHARGES;
+    }
+    if (run.superAmmo && brawler.id !== 'trill') addAmmo(brawler.id === 'grizz' ? 3 : 2);   // WAR CRY / FREE RAIL
+    if (run.superAmmoPip) addAmmo(1);                           // REINFORCE
+    if (run.superNova > 0) {                                    // FEEDBACK: the storm answers being called
+      ringFx(hero.x, hero.z, PALETTE.yellow, 0.45, 5);
+      for (const e of [...enemies]) if (Math.hypot(e.x - hero.x, e.z - hero.z) < 5) chainFx(hero.x, hero.z, e.x, e.z);
+      aoeDamage(hero.x, hero.z, 5, run.superNova * S * run.damageMul);
+      noise(0.3, 0.24, 800);
+    }
+    if (run.superFireRing) {                                    // EMBERFALL: a ring of fire where you stand
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * Math.PI * 2;
+        dropFlame(hero.x + Math.sin(a) * 2.6, hero.z + Math.cos(a) * 2.6, 3, false, PALETTE.orange, true);
+      }
+    }
   }
-  const S = (1 + rampForWave(wave) * 1.5) * (1 + run.superDamage);   // supers outrun the garden, and keep meaning
-  shake = Math.max(shake, 0.9);
-  fovPunch = 9;                                             // the camera leans in for the payoff
-  screenFlash('var(--accent)', 0.32, 300);
+  shake = Math.max(shake, echo ? 0.4 : 0.9);
+  if (!echo) {
+    fovPunch = 9;                                             // the camera leans in for the payoff
+    screenFlash('var(--accent)', 0.32, 300);
+  }
   sound(160, 0.5, 'sawtooth', 950, 0.16);
   noise(0.3, 0.22, 900);
-  if (run.superHeal) healPlayer(maxHp() * run.superHeal);       // SECOND BLOOM
-  if (run.superShield) shieldT = Math.max(shieldT, run.superShield);   // SUPER ARMOR
+  if (!echo && run.superHeal) healPlayer(maxHp() * run.superHeal);   // SECOND BLOOM
+  if (!echo && run.superShield) shieldT = Math.max(shieldT, run.superShield);   // SUPER ARMOR
   if (brawler.id === 'grizz') {
     ringFx(hero.x, hero.z, brawler.color, 0.5, 6.4);
     ringFx(hero.x, hero.z, PALETTE.foreground, 0.3, 4.2);
     for (const e of [...enemies]) {
       const d = Math.hypot(e.x - hero.x, e.z - hero.z);
       if (d < 6.5 && !lineHitsWall(hero.x, hero.z, e.x, e.z)) {
-        hurtEnemy(e, 1500 * S * run.damageMul);
+        superVictim(e, 1500 * S * run.damageMul);
         const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
-        e.x += ux * 3.6;
-        e.z += uz * 3.6;
+        superShove(e, ux, uz, 3.6);
         e.slowT = Math.max(e.slowT, 1.6);                    // nothing walks out of this at full speed
       }
     }
     noise(0.4, 0.3, 500);
   } else if (brawler.id === 'pip') {
-    const len = 20;
+    const len = 20 * (1 + run.superRange);                     // OVERREACH: the beam reaches farther
     const beam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, len), new THREE.MeshBasicMaterial({ color: brawler.color, transparent: true, opacity: 0.85 }));
     beam.position.set(hero.x + Math.sin(aim) * len / 2, 0.55, hero.z + Math.cos(aim) * len / 2);
     beam.rotation.y = aim;
@@ -1304,19 +2137,18 @@ function castSuper() {
       if (t < 0 || t > len) continue;
       const perp = Math.abs(px * Math.cos(aim) - pz * Math.sin(aim));
       if (perp < 1.5 + e.radius && !lineHitsWall(hero.x, hero.z, e.x, e.z)) {
-        hurtEnemy(e, 3200 * S * run.damageMul);
-        const ux = Math.sin(aim), uz = Math.cos(aim);
-        e.x += ux * 1.6; e.z += uz * 1.6;
+        superVictim(e, 3200 * S * run.damageMul);
+        superShove(e, Math.sin(aim), Math.cos(aim), 1.6);
       }
     }
     noise(0.3, 0.25, 2000);
     sound(800, 0.3, 'square', 120, 0.12);
   } else if (brawler.id === 'cinder') {
     // METEOR FALL: five pods, one per bot, all landing at once
-    const rain = enemies.length ? shuffle([...enemies], random).slice(0, 5) : [];
+    const rain = enemies.length ? shuffle([...enemies], random).slice(0, 5 + run.meteorCount) : [];
     if (!rain.length) rain.push({ x: hero.x + Math.sin(aim) * 5, z: hero.z + Math.cos(aim) * 5 });
     ringFx(hero.x, hero.z, brawler.color, 0.5, 4);
-    for (const e of rain) throwBomb(hero.x, hero.z, e.x, e.z, 1300 * S * run.damageMul, true);
+    for (const e of rain) throwBomb(hero.x, hero.z, e.x, e.z, 1300 * S * run.damageMul, true, run.meteorFire > 0, { meteor: true });
     noise(0.45, 0.3, 500);
     sound(180, 0.35, 'sawtooth', 60, 0.12);
   } else if (brawler.id === 'thorn') {
@@ -1335,11 +2167,21 @@ function castSuper() {
       const t = px * ux + pz * uz;
       if (t < -1 || t > reach + 1.5) continue;
       if (Math.abs(px * uz - pz * ux) < 1.7 + e.radius) {
-        hurtEnemy(e, 1700 * S * run.damageMul);
+        superVictim(e, 1700 * S * run.damageMul);
+        if (run.rushExecute > 0 && e.hp > 0 && e.hp < e.maxHp * run.rushExecute) hurtEnemy(e, e.hp + 1);   // EXACT BLOOD
         if (run.rushHeal > 0) healPlayer(maxHp() * run.rushHeal);
-        e.x += ux * 2.2;
-        e.z += uz * 2.2;
+        superShove(e, ux, uz, 2.2);
         e.slowT = Math.max(e.slowT, 1);
+      }
+    }
+    if (run.rushTrail > 0) {                                   // STAMPEDE: the path it tore keeps cutting
+      for (let i = 1; i <= 4; i++) {
+        const px = ox + ux * reach * i / 4, pz = oz + uz * reach * i / 4;
+        delayed.push({ t: 0.3 + i * 0.28, fn: () => {
+          ringFx(px, pz, brawler.color, 0.3, 1.8);
+          for (const o of [...enemies]) if (Math.hypot(o.x - px, o.z - pz) < 1.8 + o.radius) playerHit(o, 550 * S * run.damageMul, -1);
+          noise(0.15, 0.12, 700);
+        } });
       }
     }
     for (let i = 0; i <= 12; i++) burst(ox + ux * reach * i / 12, oz + uz * reach * i / 12, 3, 'spark');
@@ -1348,29 +2190,33 @@ function castSuper() {
   } else if (brawler.id === 'moss') {
     // BLOOM: mend yourself, shrug off the next few hits, shove the garden back
     healPlayer(maxHp() * 0.45);
-    shieldT = (3 + run.bloomBonus) * (1 + run.superDuration);
+    const bloomShield = (3 + run.bloomBonus) * (1 + run.superDuration);
+    if (!(shieldT > 0 && !run.bloomRefresh)) shieldT = bloomShield;   // BLOOM CHAIN: casting again refreshes instead of wasting
     ringFx(hero.x, hero.z, PALETTE.green, 0.6, 7);
     ringFx(hero.x, hero.z, PALETTE.cyan, 0.4, 4.4);
     for (const e of [...enemies]) {
       const d = Math.hypot(e.x - hero.x, e.z - hero.z);
       if (d < 7) {
         const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
-        e.x += ux * 2.6 * (1 + run.bloomPush);
-        e.z += uz * 2.6 * (1 + run.bloomPush);
+        const k = 2.6 * (1 + run.bloomPush);
+        if (run.bloomPull) { e.x -= ux * k; e.z -= uz * k; }   // VINE GRASP: BLOOM drags them in instead
+        else { e.x += ux * k; e.z += uz * k; }
+        if (run.bloomDamage > 0) superVictim(e, run.bloomDamage * run.damageMul);   // THORN BLOOM
         e.slowT = Math.max(e.slowT, 2.5 + run.bloomPush);
       }
     }
+    if (run.bloomWall > 0) growRootRing(hero, run.bloomWall);      // ROOT WALL: a ring of roots grows around you
     burst(hero.x, hero.z, 30, 'heal');
     sound(660, 0.45, 'triangle', 1320, 0.12);
     noise(0.3, 0.2, 700);
   } else if (brawler.id === 'jolt') {
     // OVERDRIVE: the storm comes on, and arcs through everything nearby
     overdrive = (6.5 + run.overdriveBonus) * (1 + run.superDuration);
-    const targets = [...enemies].sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) - Math.hypot(b.x - hero.x, b.z - hero.z)).slice(0, 4);
+    const targets = [...enemies].sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) - Math.hypot(b.x - hero.x, b.z - hero.z)).slice(0, 4 + run.overdriveTargets);   // SURGE
     for (const e of targets) {
       if (Math.hypot(e.x - hero.x, e.z - hero.z) > 6) continue;
       chainFx(hero.x, hero.z, e.x, e.z);
-      hurtEnemy(e, 650 * S * run.damageMul);
+      superVictim(e, 650 * S * run.damageMul);
     }
     ringFx(hero.x, hero.z, brawler.color, 0.5, 3.2);
     ringFx(hero.x, hero.z, PALETTE.foreground, 0.35, 1.8);
@@ -1381,25 +2227,26 @@ function castSuper() {
     for (const e of [...enemies]) {
       const d = Math.hypot(e.x - hero.x, e.z - hero.z);
       if (d > 5.4 || lineHitsWall(hero.x, hero.z, e.x, e.z)) continue;
-      hurtEnemy(e, (e.hp < e.maxHp * 0.35 ? 4000 : 1400) * S * run.damageMul);
+      superVictim(e, (e.hp < e.maxHp * 0.35 ? 4000 : 1400) * S * run.damageMul);
       const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
-      e.x += ux * 1.4;
-      e.z += uz * 1.4;
+      superShove(e, ux, uz, 1.4);                              // CULL RING drags the wounded in instead
+      if (run.cullPull && e.hp > 0 && e.hp < e.maxHp * 0.5) { e.x -= ux * 2.4; e.z -= uz * 2.4; }
     }
     burst(hero.x, hero.z, 26, 'kill');
     sound(300, 0.35, 'sawtooth', 90, 0.12);
   } else if (brawler.id === 'wren') {
     // HEDGE MAZE: a ring of thorns around where you aim, and the garden bites what is inside
     const ap = aimPoint();
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * Math.PI * 2;
+    const spokes = 8 + run.mazeCount;                          // DEEP MAZE grows two more thorns
+    for (let i = 0; i < spokes; i++) {
+      const a = i / spokes * Math.PI * 2;
       const x = clamp(ap.x + Math.sin(a) * 2.2, -ARENA_X + 1, ARENA_X - 1);
       const z = clamp(ap.z + Math.cos(a) * 2.2, -ARENA_Z + 1, ARENA_Z - 1);
       if (!pointInWalls(x, z, 0.7)) growBramble(x, z);
     }
     for (const e of [...enemies]) {
       if (Math.hypot(e.x - ap.x, e.z - ap.z) < 2.4) {
-        hurtEnemy(e, 1200 * S * run.damageMul);
+        superVictim(e, 1200 * S * run.damageMul);
         e.slowT = Math.max(e.slowT, 2);
       }
     }
@@ -1418,27 +2265,41 @@ function castSuper() {
     hero.z += uz * reach;
     collideCircle(hero);
     clampArena(hero);
+    if (run.stepShield > 0) shieldT = Math.max(shieldT, run.stepShield);   // SILHOUETTE
     for (const e of [...enemies]) {
       const px = e.x - ox, pz = e.z - oz;
       const t = px * ux + pz * uz;
       if (t < -1 || t > reach + 1.5) continue;
-      if (Math.abs(px * uz - pz * ux) < 1.6 + e.radius) hurtEnemy(e, 1600 * S * run.damageMul);
+      if (Math.abs(px * uz - pz * ux) < 1.6 + e.radius) {
+        superVictim(e, 1600 * S * run.damageMul);
+        if (run.stepExecute > 0 && e.hp > 0 && e.hp < e.maxHp * run.stepExecute) hurtEnemy(e, e.hp + 1);   // FINAL WHISPER
+      }
+    }
+    if (run.stepTrail > 0) {                                   // AFTERIMAGE: the line it cut keeps cutting
+      for (let i = 1; i <= 5; i++) {
+        const px = ox + ux * reach * i / 5, pz = oz + uz * reach * i / 5;
+        delayed.push({ t: 0.25 + i * 0.3, fn: () => {
+          chainFx(px, pz, px + uz * 1.2, pz - ux * 1.2, brawler.color);
+          for (const o of [...enemies]) if (Math.hypot(o.x - px, o.z - pz) < 1.5 + o.radius) playerHit(o, 520 * S * run.damageMul, -1);
+        } });
+      }
     }
     for (let i = 0; i <= 10; i++) burst(ox + ux * reach * i / 10, oz + uz * reach * i / 10, 3, 'ghost');
     sound(880, 0.25, 'sine', 220, 0.09);
   } else if (brawler.id === 'quill') {
     // CROSSFIRE: three rails raked across the garden
+    const railLen = 22 * (1 + run.superRange);
     for (const off of [-0.28, 0, 0.28]) {
       const ux = Math.sin(aim + off), uz = Math.cos(aim + off);
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.05, 22), new THREE.MeshBasicMaterial({ color: brawler.color, transparent: true, opacity: 0.75 }));
-      beam.position.set(hero.x + ux * 11, 0.55, hero.z + uz * 11);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.05, railLen), new THREE.MeshBasicMaterial({ color: brawler.color, transparent: true, opacity: 0.75 }));
+      beam.position.set(hero.x + ux * railLen / 2, 0.55, hero.z + uz * railLen / 2);
       beam.rotation.y = aim + off;
       addEffect(beam, 0.28);
       for (const e of [...enemies]) {
         const px = e.x - hero.x, pz = e.z - hero.z;
         const t = px * ux + pz * uz;
-        if (t < 0 || t > 22) continue;
-        if (Math.abs(px * uz - pz * ux) < 1.2 + e.radius) hurtEnemy(e, 2100 * S * run.damageMul);
+        if (t < 0 || t > railLen) continue;
+        if (Math.abs(px * uz - pz * ux) < 1.2 + e.radius) superVictim(e, 2100 * S * run.damageMul * (off === 0 && run.superMid ? 2 : 1));   // SUPER RAIL
       }
     }
     noise(0.3, 0.24, 1800);
@@ -1452,9 +2313,13 @@ function castSuper() {
     for (const e of [...enemies]) {
       const d = Math.hypot(e.x - hero.x, e.z - hero.z);
       if (d > R) continue;
-      hurtEnemy(e, 1800 * S * run.damageMul);
+      superVictim(e, 1800 * S * run.damageMul);
       const ux = (e.x - hero.x) / (d || 1), uz = (e.z - hero.z) / (d || 1);
-      e.kbX = ux * 12; e.kbZ = uz * 12; e.kbT = 0.3;
+      if (run.superPull) {                                     // INWARD PULL: the crack drags them to you
+        e.kbX = -ux * 12 * (1 + run.knockMul); e.kbZ = -uz * 12 * (1 + run.knockMul); e.kbT = 0.3;
+      } else {
+        e.kbX = ux * 12 * (1 + run.knockMul); e.kbZ = uz * 12 * (1 + run.knockMul); e.kbT = 0.3;
+      }
       e.slowT = Math.max(e.slowT, 1.8);
     }
     shake = Math.max(shake, 1);
@@ -1464,21 +2329,126 @@ function castSuper() {
     const R = 5.5 * (1 + run.superRadius);
     ringFx(hero.x, hero.z, brawler.color, 0.7, R);
     ringFx(hero.x, hero.z, PALETTE.magenta, 0.5, R * 0.6);
+    const rooted = [];
     for (const e of [...enemies]) {
       if (Math.hypot(e.x - hero.x, e.z - hero.z) > R) continue;
       e.slowT = Math.max(e.slowT, 3 + run.superRoot);
       e.poisonT = Math.max(e.poisonT, 4);
       e.poisonDps = Math.max(e.poisonDps, 300 * S);
-      hurtEnemy(e, 600 * S * run.damageMul);
+      superVictim(e, 600 * S * run.damageMul);
+      const ux = (e.x - hero.x) / (Math.hypot(e.x - hero.x, e.z - hero.z) || 1);
+      const uz = (e.z - hero.z) / (Math.hypot(e.x - hero.x, e.z - hero.z) || 1);
+      if (run.superPull) { e.x -= ux * 2.6; e.z -= uz * 2.6; } // VINE PULL
+      rooted.push(e);
     }
+    for (let i = 0; i < run.rootBounce && i < rooted.length; i++) {   // ROOT NET: the roots jump on
+      const from = rooted[i];
+      const next = nearestEnemyTo(from.x, from.z, 6);
+      if (!next || rooted.includes(next)) continue;
+      next.slowT = Math.max(next.slowT, 3 + run.superRoot);
+      next.poisonT = Math.max(next.poisonT, 4);
+      next.poisonDps = Math.max(next.poisonDps, 300 * S);
+      chainFx(from.x, from.z, next.x, next.z, PALETTE.green);
+      rooted.push(next);
+    }
+    if (run.bloomWall > 0) growRootRing(hero, run.bloomWall);      // ROOT WALL
     burst(hero.x, hero.z, 30, 'heal');
     sound(520, 0.5, 'triangle', 260, 0.1);
+  } else if (brawler.id === 'puff') {
+    // SPORE BURST: six torpedoes on a fixed compass, and the sac mends what the garden took
+    const n = 6 + run.torpedoCount;
+    healPlayer(maxHp() * (0.5 + run.torpedoHeal));
+    ringFx(hero.x, hero.z, brawler.trim, 0.5, 5);
+    ringFx(hero.x, hero.z, brawler.color, 0.35, 3);
+    burst(hero.x, hero.z, 26, 'heal');
+    if (run.pfNova) {                                          // NOVA: the burst shoves the room back
+      knockFrom(hero.x, hero.z, 3.4);
+      ringFx(hero.x, hero.z, PALETTE.foreground, 0.4, 4.6);
+    }
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2;
+      spawnShot({
+        x: hero.x + Math.sin(a) * 0.6, z: hero.z + Math.cos(a) * 0.6,
+        dx: Math.sin(a), dz: Math.cos(a),
+        speed: 11, damage: 950 * S * run.damageMul, range: 17, size: 0.32,
+        from: 'player', volley: -1, ammoFrac: ammoFrac(),
+        pierce: 1 + run.railPierce + run.superPierce, explosive: true, homing: true, trail: true,
+        poisonCloud: run.torpedoPoison > 0,
+      });
+    }
+    noise(0.35, 0.3, 320);
+    sound(190, 0.4, 'sawtooth', 760, 0.13);
+  } else if (brawler.id === 'hornet') {
+    // SCOUT: send the stinger out under your hand, and hold still while you fly it
+    peep = {
+      x: hero.x + Math.sin(aim) * 0.6, z: hero.z + Math.cos(aim) * 0.6, a: aim,
+      speed: 9, max: 19 + run.peepSpeed, accel: 7 + run.peepSpeed,
+      t: 10 * (1 + run.superDuration), travel: 0,
+      damage: (1700 + run.peepPower * 900) * S * run.damageMul,
+    };
+    if (run.peepNest) {                                        // NEST: three stingers drop around you as it goes
+      for (let i = 0; i < 3; i++) {
+        const a = i / 3 * Math.PI * 2;
+        spawnShot({
+          x: hero.x + Math.sin(a) * 0.4, z: hero.z + Math.cos(a) * 0.4,
+          dx: Math.sin(a), dz: Math.cos(a),
+          speed: 15, damage: 700 * S * run.damageMul, range: 7, size: 0.22,
+          from: 'player', volley: -1, pierce: 0,
+        });
+      }
+    }
+    ringFx(hero.x, hero.z, brawler.color, 0.4, 3);
+    burst(hero.x, hero.z, 10, 'spark');
+    sound(980, 0.3, 'triangle', 1650, 0.1);
+  } else if (brawler.id === 'trill') {
+    // MEGA BLOOM: landings in a row — at your feet, then wherever the garden clusters
+    const ap = aimPoint();
+    const hops = Math.max(1, run.hopCount);
+    const spots = [{ x: ap.x, z: ap.z }];
+    for (let i = 0; i < hops - 1; i++) {
+      let best = null, bestN = 0;
+      for (const cand of enemies) {
+        if (spots.some(s => Math.hypot(s.x - cand.x, s.z - cand.z) < 3.5)) continue;
+        const n = enemies.filter(e => Math.hypot(e.x - cand.x, e.z - cand.z) < 4.5).length;
+        if (n > bestN) { bestN = n; best = cand; }
+      }
+      const fallback = { x: hero.x + Math.sin(aim + (i ? 1 : -1) * 0.9) * 6, z: hero.z + Math.cos(aim + (i ? 1 : -1) * 0.9) * 6 };
+      spots.push(best && bestN > 0 ? { x: best.x, z: best.z } : fallback);
+    }
+    const R = 2.4 * (1 + run.superRadius);
+    spots.forEach((s, i) => {
+      const x = clamp(s.x, -ARENA_X + 1.5, ARENA_X - 1.5);
+      const z = clamp(s.z, -ARENA_Z + 1.5, ARENA_Z - 1.5);
+      if (pointInWalls(x, z, 0.6)) return;
+      planHop(x, z, (1150 + i * 350) * S * run.damageMul, R * (1 + i * 0.3), 0.4 + i * 0.05);
+    });
+    if (!hop && !hopQueue.length) {                          // every spot was inside a hedge: just bloom here
+      planHop(clamp(hero.x + Math.sin(aim) * 4, -ARENA_X + 1.5, ARENA_X - 1.5),
+        clamp(hero.z + Math.cos(aim) * 4, -ARENA_Z + 1.5, ARENA_Z - 1.5), 1150 * S * run.damageMul, R, 0.4);
+    }
+    sound(300, 0.4, 'triangle', 120, 0.12);
+    noise(0.3, 0.24, 420);
   } else {
     overdrive = (6.5 + run.overdriveBonus) * (1 + run.superDuration);
     ringFx(hero.x, hero.z, brawler.color, 0.5, 3.2);
     ringFx(hero.x, hero.z, PALETTE.foreground, 0.35, 1.8);
     sound(500, 0.4, 'square', 1000, 0.12);
   }
+  if (!echo && run.superEcho > 0) delayed.push({ t: run.superEcho, fn: () => castSuper(true) });   // SLAM / RAIL BEAM / FAULTLINE
+  if (!echo && run.superCarry > 0) superCharge = run.superCarry;   // ECHO STEP: half the super is still yours
+}
+
+// ROOT WALL: a ring of roots that blocks the garden for a few seconds.
+function growRootRing(who, secs) {
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2;
+    const x = clamp(who.x + Math.sin(a) * 3, -ARENA_X + 1, ARENA_X - 1);
+    const z = clamp(who.z + Math.cos(a) * 3, -ARENA_Z + 1, ARENA_Z - 1);
+    if (pointInWalls(x, z, 0.7)) continue;
+    growBramble(x, z);
+    tempWalls[tempWalls.length - 1].life = secs;
+  }
+  ringFx(who.x, who.z, PALETTE.green, 0.4, 3.4);
 }
 
 // ---------------------------------------------------------------------------
@@ -1686,7 +2656,7 @@ function growBramble(x, z) {
   mesh.position.set(x, 0.55, z);
   mesh.castShadow = true;
   scene.add(mesh);
-  tempWalls.push({ wall, mesh, life: 8 });
+  tempWalls.push({ wall, mesh, life: 8 + run.hedgeLife, max: 8 + run.hedgeLife });   // THICK HEDGE: the hedge holds longer
   ringFx(x, z, PALETTE.green, 0.4, 1.6);
   shake = Math.max(shake, 0.15);
   noise(0.2, 0.18, 400);
@@ -1696,7 +2666,7 @@ function updateTempWalls(dt) {
   for (let i = tempWalls.length - 1; i >= 0; i--) {
     const t = tempWalls[i];
     t.life -= dt;
-    t.mesh.scale.y = 0.5 + Math.min(1, (8 - t.life) * 2.5) * 0.5;
+    t.mesh.scale.y = 0.5 + Math.min(1, ((t.max ?? 8) - t.life) * 2.5) * 0.5;
     if (t.life > 0) continue;
     const at = WALLS.indexOf(t.wall);
     if (at >= 0) WALLS.splice(at, 1);
@@ -1748,7 +2718,7 @@ function updateGarden(dt) {
   }
 }
 
-function dropFlame(x, z, life = 2.5, minor = false, color = PALETTE.orange) {
+function dropFlame(x, z, life = 2.5, minor = false, color = PALETTE.orange, friendly = false) {
   if (fires.length > 36) {
     const old = fires.shift();
     scene.remove(old.mesh);
@@ -1758,7 +2728,7 @@ function dropFlame(x, z, life = 2.5, minor = false, color = PALETTE.orange) {
   const mesh = flat(new THREE.Mesh(new THREE.CircleGeometry(minor ? 0.35 : 0.6, 12), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false })));
   mesh.position.set(x, 0.045, z);
   scene.add(mesh);
-  fires.push({ x, z, t: life, max: life, mesh, tick: 0, dmg: minor ? 60 : 110 });
+  fires.push({ x, z, t: life, max: life, mesh, tick: 0, dmg: minor ? 60 : 110, friendly });
 }
 
 function updateFires(dt) {
@@ -1768,10 +2738,23 @@ function updateFires(dt) {
     f.mesh.material.opacity = 0.2 + Math.max(0, f.t / f.max) * 0.45;
     f.mesh.rotation.z += dt * 1.5;
     f.tick -= dt;
-    if (f.tick <= 0 && Math.hypot(hero.x - f.x, hero.z - f.z) < 0.65 + hero.radius) {
-      f.tick = 0.45;
-      hurtPlayer(f.dmg, 'Fire');
-      if (state !== 'playing') return;
+    if (f.tick <= 0) {
+      if (f.friendly) {                                        // your own fire burns the garden
+        let burned = false;
+        for (const e of [...enemies]) {
+          if (Math.hypot(e.x - f.x, e.z - f.z) < 0.65 + e.radius) {
+            burned = true;
+            e.poisonT = Math.max(e.poisonT, 0.6);
+            e.poisonDps = Math.max(e.poisonDps, f.dmg * 2);
+          }
+        }
+        if (burned) f.tick = 0.45;
+        else f.tick = 0.2;
+      } else if (Math.hypot(hero.x - f.x, hero.z - f.z) < 0.65 + hero.radius) {
+        f.tick = 0.45;
+        hurtPlayer(f.dmg, 'Fire');
+        if (state !== 'playing') return;
+      } else f.tick = 0.2;
     }
     if (f.t <= 0) {
       scene.remove(f.mesh);
@@ -1805,7 +2788,7 @@ function floatText(text, color, x, z, kind = '') {
 const updateEnemies = createEnemyUpdate({
   bushAt, killEnemy, lineHitsWall, throwBomb, spawnShot, ringFx, applyGloom, random,
   pointInWalls, growBramble, breakWall, spawnEnemy, chainFx, screenFlash, floatText,
-  burnBush, dropFlame, banner, hurtPlayer, burst, collideCircle, clampArena, weakenPlayer,
+  burnBush, dropFlame, banner, hurtPlayer, healPlayer, burst, collideCircle, clampArena, weakenPlayer,
   applyDoubt: seconds => { doubtT = Math.max(doubtT, seconds); },
   kick: amount => { shake = Math.max(shake, amount); },
   playing: () => state === 'playing'
@@ -1878,6 +2861,27 @@ function reset() {
   effects = [];
   for (const p of particlePool) { p.life = 0; p.mesh.visible = false; }
   spawnQueue = [];
+  puffCharge = 0;
+  peep = null;
+  if (peepMesh) peepMesh.visible = false;
+  frogNodes = [];
+  triangleT = 0;
+  hop = null;
+  hopQueue = [];
+  heroHop = 0;
+  for (const m of podMines) { scene.remove(m.ring); m.ring.material.dispose(); }
+  podMines = [];
+  delayed = [];
+  shotNo = 0;
+  stillT = 0; idleT = 0;
+  absorbT = 0; stillPulseT = 0; hedgeT = 0; auraT = 0;
+  rageT = 0; rageAmt = 0;
+  speedT = 0; speedAmt = 0;
+  dashReflectT = 0; spreadLock = false;
+  waveShieldUsed = false; waveGritUsed = false;
+  killPowerNext = 0; reachNextT = 0; killReadyT = 0; killCritT = 0;
+  popCount = 0; lastAmmo = 3; hurtAccum = 0;
+  explodeNext = false; rootedVolley = -1;
 
   wave = 0;
   waveBreak = 0.4;
@@ -2001,7 +3005,8 @@ function update(dt) {
   if (cardsOpen) return;
   grace = Math.max(0, grace - dt);
 
-  if (rootT > 0) rootT -= dt;
+  if (run.tenacity) rootT = 0;                                // UNSTOPPABLE: slows and roots cannot hold you
+  else if (rootT > 0) rootT -= dt;
 
   // ---- move
   let mx = (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0);
@@ -2011,6 +3016,7 @@ function update(dt) {
     const mag = Math.hypot(touchMove.x, touchMove.y);
     if (mag > 0.15) { mx = touchMove.x; mz = touchMove.y; analog = Math.min(1, mag); }
   }
+  if (peep || hop) { mx = 0; mz = 0; analog = 0; }           // the scout is under your hand, the giant is airborne
   const len = Math.hypot(mx, mz);
   heroMoving = len > 0;
   if (len > 0) {
@@ -2018,20 +3024,53 @@ function update(dt) {
     if (!analog) { mx /= len; mz /= len; }
   }
   const speed = brawler.speed * 1.07 * run.speedMul * (1 + (run.fullSpeed - 1) * ammoFrac()) * (overdrive > 0 ? 1.45 : 1)
-    * (rootT > 0 ? 0.3 : 1) * (weakT > 0 ? 0.85 : 1);
+    * (rootT > 0 ? 0.3 : 1) * (weakT > 0 && !run.tenacity ? 0.85 : 1)
+    * (1 + (speedT > 0 ? speedAmt : 0))
+    * (brawler.id === 'puff' && puffCharge > 0 ? 1 + run.pfMoveSpeed : 1)
+    * (run.closeSpeed > 0 && enemies.some(o => Math.hypot(o.x - hero.x, o.z - hero.z) < 3) ? 1 + run.closeSpeed : 1)
+    * (run.readySpeed > 0 && superCharge >= 1 ? 1 + run.readySpeed : 1);
 
   // ---- dash: three short bursts, each with a breath of invulnerability
   if (dashT > 0) {
     dashT -= dt;
+    if (run.dashHome && enemies.length) {                     // TACKLE: the dash finds its target
+      const t = nearestEnemyTo(hero.x, hero.z, 14);
+      if (t) {
+        const a = Math.atan2(t.x - hero.x, t.z - hero.z);
+        let diff = a - Math.atan2(dashX, dashZ);
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const turn = clamp(diff, -3 * dt, 3 * dt);
+        dashX = Math.sin(Math.atan2(dashX, dashZ) + turn);
+        dashZ = Math.cos(Math.atan2(dashX, dashZ) + turn);
+      }
+    }
     hero.x += dashX * DASH_SPEED * dt;
     hero.z += dashZ * DASH_SPEED * dt;
     if (Math.random() < 0.4) burst(hero.x, hero.z, 1, 'ghost');
+    if (run.dashHit > 0) {                                    // GORE: the pass itself is the attack
+      for (const o of [...enemies]) {
+        if (o.__dashHit) continue;
+        if (Math.hypot(o.x - hero.x, o.z - hero.z) > hero.radius + o.radius + 0.5) continue;
+        o.__dashHit = true;
+        hurtEnemy(o, run.dashHit * (run.damageMul));
+        if (run.dashHeal > 0) healPlayer(maxHp() * run.dashHeal);
+        if (run.dashPhase) burst(o.x, o.z, 4, 'ghost');
+      }
+    }
   } else if ((wasClicked(2) || wasPressed('dash') || touchDash) && dashCharges > 0) {
     dashCharges--;
     if (dashCd <= 0) dashCd = DASH_RECHARGE;
-    dashT = DASH_TIME;
+    dashT = DASH_TIME * run.dashReach;
     if (len > 0) { dashX = mx; dashZ = mz; }
     else { dashX = Math.sin(facing); dashZ = Math.cos(facing); }
+    for (const o of enemies) o.__dashHit = false;
+    if (run.dashRage > 0) { rageT = 3; rageAmt = run.dashRage; }        // CHARGING BULL
+    if (run.dashAmmo) addAmmo(1);
+    if (run.dashCrit) nextCrit = true;
+    if (run.dashDouble) killPowerNext = Math.max(killPowerNext, 1);
+    if (run.dashExplode) explodeNext = true;
+    if (run.dashReflect > 0) dashReflectT = 0.7;
     ringFx(hero.x, hero.z, brawler.color, 0.2, 1.6);
     sound(600, 0.06, 'triangle', 1200, 0.04);
   } else {
@@ -2043,7 +3082,7 @@ function update(dt) {
     if (dashCd <= 0) { dashCharges++; dashCd = DASH_RECHARGE; }
   }
   touchDash = false;
-  collideCircle(hero);
+  if (!(dashT > 0 && run.dashPhase)) collideCircle(hero);    // PHANTOM: the pass goes straight through
   clampArena(hero);
 
   // ---- aim at the cursor
@@ -2051,12 +3090,40 @@ function update(dt) {
   if (doubtT > 0) doubtT = Math.max(0, doubtT - dt);
   if (weakT > 0) weakT = Math.max(0, weakT - dt);
 
+  // ---- the kits that move on their own clock: a swelling sac, a steered scout, a giant's hops
+  if (brawler.id === 'puff') {
+    const held = isMouseHeld(0) || isHeld('action') || touchFire || wasClicked(0) || wasPressed('action');
+    if (held) {
+      if (puffCharge <= 0 && ammo > 0 && shotT <= 0) puffCharge = 0.001;
+      if (puffCharge > 0) puffCharge = Math.min(1, puffCharge + dt / (brawler.chargeUp ?? 1.6) / run.chargeSpeed);
+    } else if (puffCharge > 0) {
+      if (ammo > 0 && shotT <= 0) popPuff();
+      else puffCharge = 0;                                   // no button, no sac
+    }
+  }
+  if (peep) updatePeep(dt);
+  if (hop) updateHop(dt);
+  if (triangleT > 0) triangleT = Math.max(0, triangleT - dt);
+
   // ---- shoot, reload by landing hits, super
   shotT -= dt;
-  if ((wasClicked(0) || wasPressed('action') || isMouseHeld(0) || isHeld('action') || touchFire) && shotT <= 0 && ammo > 0) {
+  const holdingFire = wasClicked(0) || wasPressed('action') || isMouseHeld(0) || isHeld('action') || touchFire;
+  if (brawler.id !== 'puff' && holdingFire && shotT <= 0 && ammo > 0) {
     fireBrawler();
-    shotT = brawler.fire.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1) * (doubtT > 0 ? 1.25 : 1);
+    shotT = brawler.fire.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1) * (doubtT > 0 ? 1.25 : 1)
+      * (run.stillFire > 0 && stillT > 1.5 ? 1 - run.stillFire : 1)
+      * (run.moveFire > 0 && heroMoving ? 1 - run.moveFire : 1);
   }
+
+  // ---- card clocks: the windows that open while you hold your ground, and the ones that close
+  stillT = heroMoving ? 0 : stillT + dt;
+  if (holdingFire && ammo > 0) idleT = 0; else idleT += dt;
+  if (rageT > 0) rageT -= dt;
+  if (speedT > 0) speedT -= dt;
+  if (reachNextT > 0) reachNextT -= dt;
+  if (absorbT > 0) absorbT -= dt;
+  if (dashReflectT > 0) dashReflectT -= dt;
+  tickCards(dt);
   if (ammo === 0) addAmmo(dt / (AMMO_DRY * run.dryMul));     // the empty pip creeps back, so you are never stuck
   if ((wasPressed('super') || touchSuper) && superCharge >= 1) castSuper();
   touchSuper = false;
@@ -2064,8 +3131,28 @@ function update(dt) {
   // ---- health regen after a quiet moment
   sinceHit += dt;
   if (comboT > 0) { comboT -= dt; if (comboT <= 0) combo = 0; }
-  if (sinceHit > (brawler.regenDelay ?? 3) && hero.hp < maxHp()) {
-    hero.hp = Math.min(maxHp(), hero.hp + maxHp() * 0.07 * (brawler.regenMul ?? 1) * run.regenBoost * dt);
+  if (run.ammoRegen && ammoFrac() >= 0.999) sinceHit = Math.max(sinceHit, (brawler.regenDelay ?? 3) + 1);   // VIGOR
+  const regenMul = (run.noRegen ? 0 : 1)
+    * (1 + (run.stillRegen > 0 && stillT > 1.5 ? run.stillRegen : 0))
+    * (1 + (run.stillHeal > 0 && stillT > 1.5 ? run.stillHeal : 0))
+    * (1 + (run.idleRegen > 0 && idleT > 1.5 ? run.idleRegen : 0))
+    * (1 + (run.lowRegen > 0 && hero.hp < maxHp() * 0.4 ? run.lowRegen : 0));   // SCAR TISSUE
+  if (sinceHit > (brawler.regenDelay ?? 3) && hero.hp < maxHp() && regenMul > 0) {
+    hero.hp = Math.min(maxHp(), hero.hp + maxHp() * 0.07 * (brawler.regenMul ?? 1) * run.regenBoost * regenMul * dt);
+  }
+  if (overdrive > 0 && run.overdriveRegen > 0) hero.hp = Math.min(maxHp(), hero.hp + maxHp() * run.overdriveRegen * dt);
+  if (run.stillCrit && stillT > 1.5) nextCrit = true;           // EAGLE EYE / COLDBLOODED
+  if (run.stillSuper > 0 && stillT > 1.5) chargeSuper(run.stillSuper * dt);
+  if (run.stillPulse > 0) {                                     // ELDER: the ground answers when you hold it
+    if (stillT > 1.5) {
+      stillPulseT -= dt;
+      if (stillPulseT <= 0) {
+        stillPulseT = run.stillPulse;
+        ringFx(hero.x, hero.z, brawler.trim, 0.35, 3.4);
+        for (const o of [...enemies]) if (Math.hypot(o.x - hero.x, o.z - hero.z) < 3.4) hurtEnemy(o, 750 * run.damageMul);
+        noise(0.2, 0.18, 500);
+      }
+    } else stillPulseT = run.stillPulse;
   }
   overdrive = Math.max(0, overdrive - dt);
   if (shieldT > 0) shieldT = Math.max(0, shieldT - dt);
@@ -2075,7 +3162,11 @@ function update(dt) {
   if (state !== 'playing') return;
   updateGloom(dt);
 
-  updateEnemies(dt, { hero, enemies, run, ARENA_X, ARENA_Z, WALLS, BUSHES, tempWalls });
+  updateEnemies(dt, { hero, enemies, run, ARENA_X, ARENA_Z, WALLS, BUSHES, tempWalls,
+    poisonRate: run.stillPoison > 0 && stillT > 1.5 ? 1 + run.stillPoison : 1,   // SUNLIGHT
+    shoveMul: (run.peepAnchor && peep) ? 0                    // STEADY HAND: nothing moves you while you fly
+      : (run.anchored && stillT > 1.5) ? 0                    // HUNKER / ANCHOR
+      : (run.pfSpongy && puffCharge > 0) ? 0.3 : 1 });        // SPONGY
   if (state !== 'playing') return;
   updateShots(dt);
   if (state !== 'playing') return;
@@ -2111,7 +3202,14 @@ function draw(dt) {
   $('labels').style.display = inRound ? '' : 'none';
 
   // ---- the brawler
-  playerGroup.position.set(hero.x, 0, hero.z);
+  playerGroup.position.set(hero.x, heroHop, hero.z);
+  if (puffSac) {                                             // the sac rides with the body and swells as it fills
+    const swell = 0.35 + puffCharge * 1.5;
+    puffSac.visible = puffCharge > 0.02;
+    puffSac.position.set(hero.x, 0.5 + heroHop, hero.z);
+    puffSac.scale.setScalar(swell * (0.94 + Math.sin(performance.now() / 90) * 0.06 * puffCharge));
+    puffSac.material.opacity = 0.35 + puffCharge * 0.5;
+  }
   playerGunPivot.rotation.y = THREE.MathUtils.damp(playerGunPivot.rotation.y, aim, 20, dt);
   const hidden = bushAt(hero.x, hero.z);
   playerBodyMat.opacity = hidden ? 0.45 : 1;

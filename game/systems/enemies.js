@@ -6,10 +6,10 @@ import { clamp } from './combat.js';
 function createEnemyUpdate({
   bushAt, killEnemy, lineHitsWall, throwBomb, spawnShot, ringFx, applyGloom, random,
   pointInWalls, growBramble, breakWall, spawnEnemy, applyDoubt, chainFx, screenFlash,
-  floatText, burnBush, kick, dropFlame, banner, hurtPlayer, burst, collideCircle,
+  floatText, burnBush, kick, dropFlame, banner, hurtPlayer, healPlayer, burst, collideCircle,
   clampArena, weakenPlayer, playing
 }) {
-  function updateEnemies(dt, { hero, enemies, run, ARENA_X, ARENA_Z, WALLS, BUSHES, tempWalls }) {
+  function updateEnemies(dt, { hero, enemies, run, ARENA_X, ARENA_Z, WALLS, BUSHES, tempWalls, poisonRate = 1, shoveMul = 1 }) {
     const heroHidden = bushAt(hero.x, hero.z);
 
     for (const e of [...enemies]) {
@@ -23,7 +23,8 @@ function createEnemyUpdate({
       const dist = Math.hypot(dx, dz) || 0.001;
       const ux = dx / dist, uz = dz / dist;
       if (e.slowT > 0) e.slowT -= dt;
-      const speed = e.speed * (e.slowT > 0 ? 0.55 : 1) * (run.slowField > 0 && dist < 3.5 ? 1 - run.slowField : 1);
+      const speed = e.speed * (e.slowT > 0 ? 0.55 : 1) * (run.slowField > 0 && dist < 3.5 ? 1 - run.slowField : 1)
+        * (e.bleedT > 0 && run.bleedSlow ? 0.75 : 1);          // TENDON CUT: a bleeding bot moves slower
       let mvx = ux, mvz = uz, moveAmt = 1;
 
       switch (e.type) {
@@ -75,6 +76,12 @@ function createEnemyUpdate({
           break;
         }
         case 'shielder': {
+          if (run.ghostShots) {                                // GHOST SHOT / SILENT / QUIET: it never braces
+            e.bracing = false;
+            e.braceT = 1.8;
+            e.mesh.userData.shield.visible = false;
+            break;
+          }
           e.braceT -= dt;
           if (e.braceT <= 0) {
             e.bracing = !e.bracing;
@@ -201,18 +208,32 @@ function createEnemyUpdate({
         case 'illusionist': {
           e.summonT -= dt;
           e.shotT -= dt;
-          const canSee = !heroHidden && dist < 10 && !lineHitsWall(e.x, e.z, hero.x, hero.z);
-          if (canSee && e.shotT <= 0) {                        // a fan of mirror shards
-            e.shotT = 2.4;
+          const canSee = !heroHidden && dist < 11 && !lineHitsWall(e.x, e.z, hero.x, hero.z);
+          if (canSee && e.shotT <= 0) {                        // a wide, fast fan of mirror shards
+            e.shotT = 1.4;
             const base = Math.atan2(ux, uz);
-            for (const off of [-0.26, 0, 0.26]) {
-              enemyShot(e, Math.sin(base + off), Math.cos(base + off), { damage: e.rangedDamage, speed: 6.5, size: 0.16 });
+            for (const off of [-0.52, -0.26, 0, 0.26, 0.52]) {
+              enemyShot(e, Math.sin(base + off), Math.cos(base + off), { damage: e.rangedDamage, speed: 9, size: 0.2 });
             }
             sound(760, 0.2, 'sine', 380, 0.04);
           }
+          if (dist < 4.5 && (e.blinkT ?? 0) <= 0) {             // it will not be cornered: it blinks away when you close in
+            e.blinkT = 2.2;
+            const a = Math.atan2(e.x - hero.x, e.z - hero.z) + (random() - 0.5) * 1.6;
+            const nx = clamp(e.x + Math.sin(a) * 5, -ARENA_X + 1, ARENA_X - 1);
+            const nz = clamp(e.z + Math.cos(a) * 5, -ARENA_Z + 1, ARENA_Z - 1);
+            if (!pointInWalls(nx, nz, e.radius)) {
+              chainFx(e.x, e.z, nx, nz, PALETTE.magenta);
+              ringFx(nx, nz, PALETTE.magenta, 0.4, 2.4);
+              e.x = nx; e.z = nz;
+              e.mesh.position.set(nx, 0, nz);
+              sound(980, 0.15, 'sine', 2400, 0.06);
+            }
+          }
+          e.blinkT = Math.max(0, (e.blinkT ?? 0) - dt);
           if (e.summonT <= 0) {
-            e.summonT = 5;
-            for (let i = 0; i < 2; i++) {
+            e.summonT = 2.8;
+            for (let i = 0; i < 3; i++) {
               const a = random() * Math.PI * 2;
               spawnEnemy('phantom', clamp(hero.x + Math.sin(a) * 4, -ARENA_X + 1, ARENA_X - 1), clamp(hero.z + Math.cos(a) * 4, -ARENA_Z + 1, ARENA_Z - 1));
             }
@@ -224,7 +245,7 @@ function createEnemyUpdate({
             for (let i = 0; i < 3; i++) floatText('?', PALETTE.magenta, hero.x + (random() - 0.5) * 2.4, hero.z + (random() - 0.5) * 2.4);
             sound(620, 0.3, 'sine', 310, 0.05);
           }
-          moveAmt = dist < 5 ? -0.4 : dist > 8 ? 0.8 : 0;
+          moveAmt = dist < 7 ? -0.85 : dist > 10 ? 1 : 0;   // keeps its distance, and makes you chase
           break;
         }
         case 'trapper': {
@@ -435,6 +456,13 @@ function createEnemyUpdate({
         e.touchT = 0.9;
         hurtPlayer(e.dashT > 0 ? e.damage * 1.6 : e.damage, e.type);
         if (e.type === 'wrecker') weakenPlayer(3);             // its blow leaves you soft for a moment
+        if (e.dashT > 0 && shoveMul > 0) {                     // a charging bot shoves you back
+          const hx = hero.x - e.x, hz = hero.z - e.z, hd = Math.hypot(hx, hz) || 1;
+          hero.x += (hx / hd) * 0.9 * shoveMul;
+          hero.z += (hz / hd) * 0.9 * shoveMul;
+          collideCircle(hero);
+          clampArena(hero);
+        }
         if (!playing()) return;
       }
     }
@@ -468,7 +496,10 @@ function createEnemyUpdate({
     for (const e of [...enemies]) {
       if (e.poisonT <= 0) continue;
       e.poisonT -= dt;
-      e.hp -= e.poisonDps * dt;
+      const dealt = e.poisonDps * poisonRate * dt;             // SUNLIGHT: standing still, the poison bites faster
+      e.hp -= dealt;
+      if (run.poisonHeal > 0 && dealt > 0) healPlayer(dealt * run.poisonHeal);   // DEEP TAP
+      if (run.poisonSlow) e.slowT = Math.max(e.slowT, 0.4);    // THORN VINES: a poisoned bot crawls
       if (e.hp <= 0) killEnemy(e);
     }
   }
