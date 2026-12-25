@@ -3513,7 +3513,7 @@ function show(next) {
   state = next;
   if (next !== 'playing') { clearTouch(); editingBind = null; }
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
-  if (next === 'title') $('selectScreen').classList.remove('show');
+  $('selectScreen').classList.remove('show');   // any state change (BRAWL, pause, game over...) closes selection
 }
 
 function renderBinds() {
