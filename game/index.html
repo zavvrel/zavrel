@@ -42,17 +42,28 @@
 <div id="arrows"></div>
 <div id="stats" hidden></div>
 <div id="title" class="screen show"><div>
-  <h1>THORNBRAWL</h1>
-  <p>Twelve brawlers. Five gardens. Hold the line.</p>
+  <div class="hero">
+    <div class="heroBadge">ARENA BRAWLER</div>
+    <h1>THORNBRAWL</h1>
+    <p class="tagline">Fifteen brawlers. Five gardens.<br>Hold the line.</p>
+    <button class="menuBtn bigBtn" id="pickBtn">CHOOSE YOUR BRAWLER</button>
+    <button class="menuBtn" id="continueRun" hidden></button>
+    <p id="nameRow" class="dim">NAME <input id="nameInput" maxlength="12" spellcheck="false" autocomplete="off" value="PLAYER"></p>
+    <p class="dim controlsLine"><span class="key">WASD</span> move · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · <span class="key">Shift</span> dash · <span class="key">E</span> super · <span class="key">?</span> controls</p>
+  </div>
+  <div id="board"></div>
+</div></div>
+
+<div id="selectScreen" class="screen"><div class="panel">
+  <div class="heroBadge">SELECT</div>
+  <h1 class="selTitle">CHOOSE YOUR BRAWLER</h1>
   <div id="brawlers"></div>
+  <h2 class="selSub">GARDEN</h2>
   <div id="mapRow" role="group" aria-label="Pick a garden"></div>
   <p id="mapPickLine" class="dim"></p>
   <div id="pairBest"></div>
-  <button class="menuBtn" id="continueRun" hidden></button>
-  <p id="nameRow" class="dim">NAME <input id="nameInput" maxlength="12" spellcheck="false" autocomplete="off" value="PLAYER"> <button id="playBtn" class="menuBtn">BRAWL</button></p>
-  <div id="board"></div>
-  <p><span class="key">A</span> <span class="key">D</span> pick a brawler · <span class="key">W</span> <span class="key">S</span> pick a garden · <span class="key">Space</span> to brawl</p>
-  <p class="dim"><span class="key">WASD</span> move · <span class="key">Mouse</span> aim · <span class="key">Click</span> shoot · <span class="key">Shift</span> dash · <span class="key">E</span> super · <span class="key">?</span> controls</p>
+  <p class="selActions"><button class="menuBtn" id="backBtn">BACK</button> <button class="menuBtn bigBtn" id="playBtn">BRAWL</button></p>
+  <p class="dim"><span class="key">A</span> <span class="key">D</span> brawler · <span class="key">W</span> <span class="key">S</span> garden · <span class="key">Space</span> to brawl</p>
 </div></div>
 
 <div id="paused" class="screen"><div>

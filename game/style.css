@@ -1185,3 +1185,23 @@ body.touch #wave small {
     font-size: 11px;
   }
 }
+
+/* ---- title hero + brawler selection screen ---- */
+.hero { padding: 10px 0 4px; }
+.heroBadge {
+  display: inline-block; font-size: 11px; letter-spacing: 4px; font-weight: 700;
+  color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px; padding: 4px 14px 4px 18px; margin-bottom: 14px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.hero h1 { font-size: 92px; margin: 0 0 6px; text-shadow: 0 6px 0 color-mix(in srgb, var(--accent) 22%, transparent); }
+.tagline { font-size: 21px; line-height: 1.35; opacity: .85; margin: 0 0 22px; }
+.bigBtn { font-size: 21px; padding: 14px 40px; letter-spacing: 2px; }
+.controlsLine { margin-top: 18px; font-size: 14px; opacity: .8; }
+#selectScreen { pointer-events: auto; background: color-mix(in srgb, var(--background) 90%, transparent); }
+#selectScreen.show { display: block; padding: 14px 0 40px; overflow-y: auto; }
+#selectScreen .panel { max-width: 980px; margin: 0 auto; background: transparent; border: none; padding: 18px 16px; }
+.selTitle { font-size: 40px !important; margin: 0 0 10px !important; }
+.selSub { font-size: 15px; letter-spacing: 3px; color: var(--accent); margin: 22px 0 6px; }
+.selActions { margin: 20px 0 6px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+@media (max-width: 640px) { .hero h1 { font-size: 52px; } .selTitle { font-size: 28px !important; } .bigBtn { font-size: 17px; padding: 12px 26px; } }

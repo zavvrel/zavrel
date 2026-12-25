@@ -89,12 +89,12 @@ const BRAWLERS = [
   },
   {
     id: 'puff', name: 'PUFF', role: 'TANK', blurb: 'Hold to swell the sac. Let go and it pops.',
-    hp: 5900, speed: 4.9, radius: 0.6, reload: 1.5, charge: 0.006, superName: 'SPORE BURST',
+    hp: 7300, speed: 5.3, radius: 0.6, reload: 1.5, charge: 0.009, superName: 'SPORE BURST',
     color: PALETTE.blue, trim: PALETTE.magenta,
-    fire: { cooldown: 0.75, pellets: 1, spread: 0, damage: 470, speed: 13, range: 6.5, size: 0.3 },
+    fire: { cooldown: 0.6, pellets: 1, spread: 0, damage: 640, speed: 14, range: 8.5, size: 0.38 },
     stats: { hp: 0.95, speed: 0.42, range: 0.32 },
-    chargeUp: 1.6,                     // seconds to fill the sac completely
-    rage: 2.4,                         // damage taken worth of max health charges a full super
+    chargeUp: 1.25,                    // seconds to fill the sac completely
+    rage: 1.8,                         // damage taken worth of max health charges a full super
     explodeMul: 1.5,
   },
   {
@@ -106,9 +106,9 @@ const BRAWLERS = [
   },
   {
     id: 'trill', name: 'TRILL', role: 'ARTILLERY', blurb: 'Three blooms, one stem. Aim the edges.',
-    hp: 3600, speed: 5.2, radius: 0.46, reload: 1.6, charge: 0.016, superName: 'MEGA BLOOM',
+    hp: 4500, speed: 5.6, radius: 0.46, reload: 1.6, charge: 0.023, superName: 'MEGA BLOOM',
     color: PALETTE.yellow, trim: PALETTE.cyan,
-    fire: { cooldown: 0.8, pellets: 1, spread: 0, damage: 640, speed: 15, range: 11, size: 0.24, thrower: true },
+    fire: { cooldown: 0.62, pellets: 1, spread: 0, damage: 900, speed: 16, range: 13, size: 0.3, thrower: true },
     stats: { hp: 0.55, speed: 0.58, range: 0.78 },
   },
 ];

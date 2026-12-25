@@ -650,8 +650,11 @@ function build() {
   $('playBtn').addEventListener('click', () => startRound());
   $('title').addEventListener('click', event => {
     if (event.target.closest('.card, .map-tab, input, button')) return;
-    startRound();
+    if ($('selectScreen').classList.contains('show')) startRound();
+    else openSelect();
   });
+  $('pickBtn').addEventListener('click', openSelect);
+  $('backBtn').addEventListener('click', () => $('selectScreen').classList.remove('show'));
 
   // ---- touch screens: twin sticks instead of keys and mouse
   document.body.classList.toggle('touch', isTouch);
@@ -689,6 +692,8 @@ function build() {
     renderBinds();
   }, true);
 }
+
+function openSelect() { $('selectScreen').classList.add('show'); }
 
 function chooseBrawler(i) {
   brawlerIndex = (i + BRAWLERS.length) % BRAWLERS.length;
@@ -1167,7 +1172,9 @@ function popPuff() {
   shotT = f.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1);
   shake = Math.max(shake, 0.05 + c * 0.16);
   sound(150 + c * 170, 0.1 + c * 0.1, 'sine', 70, 0.09);
-  burst(hero.x + ux * 0.7, hero.z + uz * 0.7, 3 + Math.round(c * 8), 'spark');
+  burst(hero.x + ux * 0.7, hero.z + uz * 0.7, 3 + Math.round(c * 14), 'spark');
+  ringFx(hero.x + ux * 0.7, hero.z + uz * 0.7, brawler.trim, 0.25 + c * 0.2, 1.2 + c * 3.2);   // the pop shockwave, sized by the fill
+  if (fullPop) ringFx(hero.x + ux * 0.7, hero.z + uz * 0.7, PALETTE.foreground, 0.35, 4.6);
   if (run.popRefund) {                                        // CHEAP SHOT
     const hits = enemies.filter(o => Math.hypot(o.x - hero.x, o.z - hero.z) < 3.4 + o.radius).length;
     if (hits >= 3) addAmmo(1);
@@ -1198,14 +1205,17 @@ function throwBloom() {
   shotT = f.cooldown * run.fireRateMul * (overdrive > 0 ? 0.45 : 1);
   shake = Math.max(shake, 0.05);
   sound(300, 0.1, 'triangle', 640, 0.07);
-  burst(hero.x + Math.sin(aim) * 0.6, hero.z + Math.cos(aim) * 0.6, 3, 'spark');
+  burst(hero.x + Math.sin(aim) * 0.6, hero.z + Math.cos(aim) * 0.6, 8, 'spark');
+  ringFx(ap.x, ap.z, brawler.trim, 0.3, (1.9 + run.bloomSize) * run.explodeRadius);
 }
 
 // The bloom lands, and once the second one is down the triangle closes between them and you.
 function trillBloom(x, z, dmg, landed) {
   const R = (1.9 + run.bloomSize) * run.explodeRadius;
   aoeDamage(x, z, R, dmg, landed);
+  burst(x, z, 18, 'kill');
   ringFx(x, z, brawler.color, 0.35, R);
+  ringFx(x, z, brawler.trim, 0.5, R * 1.5);
   if (run.bloomPoison > 0) for (const e of [...enemies]) {     // BLOOM POISON: what it catches poisons
     if (Math.hypot(e.x - x, e.z - z) > R + e.radius) continue;
     e.poisonT = Math.max(e.poisonT, 4);
@@ -3208,7 +3218,8 @@ function draw(dt) {
     puffSac.visible = puffCharge > 0.02;
     puffSac.position.set(hero.x, 0.5 + heroHop, hero.z);
     puffSac.scale.setScalar(swell * (0.94 + Math.sin(performance.now() / 90) * 0.06 * puffCharge));
-    puffSac.material.opacity = 0.35 + puffCharge * 0.5;
+    puffSac.material.opacity = 0.45 + puffCharge * 0.55;
+    puffSac.material.emissiveIntensity = 0.7 + puffCharge * 1.6 + Math.sin(performance.now() / 70) * puffCharge * 0.5;
   }
   playerGunPivot.rotation.y = THREE.MathUtils.damp(playerGunPivot.rotation.y, aim, 20, dt);
   const hidden = bushAt(hero.x, hero.z);
@@ -3502,6 +3513,7 @@ function show(next) {
   state = next;
   if (next !== 'playing') { clearTouch(); editingBind = null; }
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+  if (next === 'title') $('selectScreen').classList.remove('show');
 }
 
 function renderBinds() {
@@ -3575,7 +3587,7 @@ function frame() {
     history.back();
   } else if (state === 'title' || state === 'over' || state === 'won') {
     const kept = [..._pressed].some(screenInput);
-    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+    if (!kept && (wasPressed('action') || wasClicked(0))) { if ($('selectScreen').classList.contains('show')) startRound(); else openSelect(); }
   } else if (state === 'paused') {
     if (wasPressed('pause')) show('playing');
     else if (wasPressed('leave')) quitToTitle();              // Q: back to the title, mid-round
