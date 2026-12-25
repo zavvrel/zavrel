@@ -155,6 +155,22 @@ function createMeshBuilders({ geo, flat, enemyMats, eyeMat, bombMat, shieldMat, 
       halo.position.y = 0.45;
       group.add(halo);
       group.userData.halo = halo;
+      const halo2 = flat(new THREE.Mesh(new THREE.RingGeometry(0.78, 0.86, 20), mats.body));
+      halo2.position.y = 0.3;
+      group.add(halo2);
+      const shards = new THREE.Group();
+      for (let i = 0; i < 4; i++) {
+        const sh = new THREE.Mesh(geo.cone, mats.glow);
+        const a = i / 4 * Math.PI * 2;
+        sh.position.set(Math.sin(a) * 0.72, 0.72, Math.cos(a) * 0.72);
+        sh.scale.set(0.09, 0.3, 0.09);
+        sh.rotation.x = Math.PI;
+        shards.add(sh);
+      }
+      group.add(shards);
+      group.userData.halo2 = halo2;
+      group.userData.shards = shards;
+      group.userData.orb = orb;
     } else if (type === 'trapper') {
       const snare = flat(new THREE.Mesh(new THREE.RingGeometry(0.7, 0.9, 12), mats.trim));
       snare.position.y = 0.08;

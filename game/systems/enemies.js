@@ -224,6 +224,9 @@ function createEnemyUpdate({
             const nz = clamp(e.z + Math.cos(a) * 5, -ARENA_Z + 1, ARENA_Z - 1);
             if (!pointInWalls(nx, nz, e.radius)) {
               chainFx(e.x, e.z, nx, nz, PALETTE.magenta);
+              burst(e.x, e.z, 10, 'ghost');
+              ringFx(e.x, e.z, PALETTE.magenta, 0.35, 1.6);
+              burst(nx, nz, 10, 'ghost');
               ringFx(nx, nz, PALETTE.magenta, 0.4, 2.4);
               e.x = nx; e.z = nz;
               e.mesh.position.set(nx, 0, nz);
@@ -245,6 +248,8 @@ function createEnemyUpdate({
             for (let i = 0; i < 3; i++) floatText('?', PALETTE.magenta, hero.x + (random() - 0.5) * 2.4, hero.z + (random() - 0.5) * 2.4);
             sound(620, 0.3, 'sine', 310, 0.05);
           }
+          e.trailT = (e.trailT ?? 0) - dt;                     // a ghostly sparkle trail wherever it drifts
+          if (e.trailT <= 0) { e.trailT = 0.28; burst(e.x, e.z, 2, 'ghost'); }
           moveAmt = dist < 7 ? -0.85 : dist > 10 ? 1 : 0;   // keeps its distance, and makes you chase
           break;
         }

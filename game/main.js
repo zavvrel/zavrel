@@ -3258,7 +3258,13 @@ function draw(dt) {
     fill.scale.x = Math.max(0.001, ratio * bw);
     fill.position.x = -(1 - ratio) * bw / 2;
     if ((e.type === 'turret' || e.type === 'cannoneer') && e.mesh.userData.barrel) e.mesh.userData.barrel.rotation.y = e.aimY;
-    if (e.type === 'illusionist' && e.mesh.userData.halo) e.mesh.userData.halo.rotation.z += vdt * 2.2;
+    if (e.type === 'illusionist') {                            // counter-rotating halos, orbiting shards, a breathing orb
+      const u = e.mesh.userData, now = performance.now() / 1000;
+      if (u.halo) u.halo.rotation.z += vdt * 2.2;
+      if (u.halo2) { u.halo2.rotation.z -= vdt * 1.4; u.halo2.scale.setScalar(1 + Math.sin(now * 3 + e.x) * 0.08); }
+      if (u.shards) { u.shards.rotation.y += vdt * 1.8; u.shards.position.y = Math.sin(now * 2.4 + e.z) * 0.06; }
+      if (u.orb) u.orb.scale.setScalar(0.22 * (1 + Math.sin(now * 4 + e.x + e.z) * 0.25));
+    }
     if (e.type === 'phantom') {                              // hallucinations shimmer, half there
       e.mesh.scale.multiplyScalar(0.97 + Math.sin(performance.now() / 90 + e.x) * 0.04);
     }
