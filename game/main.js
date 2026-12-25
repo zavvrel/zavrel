@@ -215,7 +215,7 @@ let healing = false, grace = 0, lastHit = '', previousHp = 0;
 let damageNumbers = saved.get('numbers', true), shakeScale = saved.get('shakeScale', 1);
 let chestCharge = 0;                      // after wave 10, two chests make one pick: less stopping, more playing
 let playerGroup, playerRing, playerMarker, playerGunPivot, playerBodyMat, playerTrimMat, playerMarkerMat;
-let aimGuide, aimLine, crosshair, aimArrowMat, splitGuide;
+let aimGuide, aimLine, crosshair, aimArrowMat, splitGuide, trajDots = [], trajRing, trajMat;
 let makeEnemyMesh, makeChestMesh;
 let eyeMat, barTrackMat, barFillMat, shotMatPlayer, shotMatEnemy;
 let bombMat, shieldMat, auraMat, beamMat, chestMat, chestLidMat, chestBandMat, chestGlowMat;
@@ -570,6 +570,17 @@ function build() {
   splitGuide.visible = false;
   aimGuide.add(splitGuide);
   scene.add(aimGuide);
+  // ---- trajectory preview: dots along the actual shot path + a landing ring, for every kit
+  trajMat = new THREE.MeshBasicMaterial({ color: PALETTE.foreground, transparent: true, opacity: 0.85, depthWrite: false });
+  const dotGeo = new THREE.CircleGeometry(0.09, 10);
+  for (let i = 0; i < 72; i++) {
+    const d = flat(new THREE.Mesh(dotGeo, trajMat));
+    d.position.y = 0.05; d.visible = false;
+    scene.add(d); trajDots.push(d);
+  }
+  trajRing = flat(new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 28), trajMat));
+  trajRing.position.y = 0.05; trajRing.visible = false;
+  scene.add(trajRing);
 
   // ---- vines that hold you in place
   rootRingMat = new THREE.MeshBasicMaterial({ color: PALETTE.green, transparent: true, opacity: 0.7, depthWrite: false });
@@ -1612,17 +1623,17 @@ function updateShots(dt) {
     if (s.home) {                                             // a converging stinger: bows wide, then curves back to the line
       const tx = s.home.x - s.x, tz = s.home.z - s.z;
       const td = Math.hypot(tx, tz);
-      const flown = 1 - s.left / s.maxLeft;                   // first third: bow outward; after that: curve in hard
+      const flown = 1 - s.left / s.maxLeft;                   // near-straight most of the way; a soft curve at the end
       if (td < 0.4) s.home = null;                            // it met its mark; from here it flies straight on
-      else if (s.arc && flown < 0.35) {
-        const have = Math.atan2(s.dx, s.dz) + s.arc * 1.5 * dt;
+      else if (s.arc && flown < HORNET_BOW_UNTIL) {
+        const have = Math.atan2(s.dx, s.dz) + s.arc * HORNET_BOW_RATE * dt;
         s.dx = Math.sin(have); s.dz = Math.cos(have);
       } else {
         const want = Math.atan2(tx, tz), have = Math.atan2(s.dx, s.dz);
         let diff = want - have;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        const turn = clamp(diff, -5.5 * dt, 5.5 * dt);
+        const turn = clamp(diff, -HORNET_TURN * dt, HORNET_TURN * dt);
         s.dx = Math.sin(have + turn);
         s.dz = Math.cos(have + turn);
       }
@@ -1870,7 +1881,8 @@ function updatePodMines(dt) {
 }
 
 // Supers charge slowly on purpose: they are the big payoff, not a filler.
-const SUPER_GAIN = 0.42;                    // the overall throttle on every source of super charge
+const SUPER_GAIN = 0.42;
+const HORNET_BOW_UNTIL = 0.7, HORNET_BOW_RATE = 0.35, HORNET_TURN = 2.4;   // stingers: near-straight, a gentle curve only at the end                    // the overall throttle on every source of super charge
 function chargeSuper(n) {
   superCharge = Math.min(1, superCharge + n * run.superRateMul * SUPER_GAIN);
 }
@@ -3236,8 +3248,72 @@ function draw(dt) {
   playerTrimMat.opacity = hidden ? 0.55 : 1;
   playerMarkerMat.opacity = 0.5 + Math.sin(performance.now() / 350) * 0.12;
 
-  // ---- cursor aim line and crosshair (the only pointer in a round)
+  
+// The shots you are about to fire, drawn before you fire them: dotted paths per pellet
+// (Hornet's arc simulated honestly), and a ring where a lobbed or explosive shot lands.
+function updateTrajectory(ap) {
+  const f = brawler.fire;
+  let used = 0;
+  const dot = (x, z, big = false) => {
+    if (used >= trajDots.length) return;
+    const d = trajDots[used++];
+    d.visible = true;
+    d.position.set(x, 0.05, z);
+    d.scale.setScalar(big ? 1.7 : 1);
+  };
+  trajMat.color.set(brawler.trim);
+  const range = f.range * run.rangeMul;
+  let landX = null, landZ = null, landR = 0;
+  const pellets = Math.min(5, f.pellets + run.pelletsBonus);
+  const offs = pellets > 1
+    ? [...new Set([0, -(pellets - 1) / 2, (pellets - 1) / 2].map(k => pellets > 2 ? k * f.spread / Math.max(1, pellets - 1) * 2 : k * f.spread / 2))]
+    : [0];
+  for (const off of offs) {
+    let a = ap.angle + off;
+    let x = hero.x + Math.sin(a) * 0.2, z = hero.z + Math.cos(a) * 0.2;
+    let R = range, arc = f.converge && Math.abs(off) > 1e-4 ? Math.sign(off) : 0;
+    if (brawler.id === 'puff') R = range * (0.5 + Math.max(puffCharge, 0.15) * 0.7);
+    if (f.lob || f.thrower) {                                  // lobbed shots land at the cursor, clamped to range and arena
+      const tx = clamp(ap.x, -ARENA_X + 0.6, ARENA_X - 0.6), tz = clamp(ap.z, -ARENA_Z + 0.6, ARENA_Z - 0.6);
+      const td = Math.hypot(tx - hero.x, tz - hero.z) || 0.01;
+      R = Math.min(td, range);
+      a = Math.atan2(tx - hero.x, tz - hero.z);
+      if (off === 0) { landX = hero.x + Math.sin(a) * R; landZ = hero.z + Math.cos(a) * R; landR = (f.thrower ? 2.2 + run.bloomSize : 1.7) * run.explodeRadius; }
+    }
+    if (f.explosive && !landR && off === 0) { landX = hero.x + Math.sin(a) * R; landZ = hero.z + Math.cos(a) * R; landR = 1.7 * run.explodeRadius; }
+    if (brawler.id === 'puff' && puffCharge > 0.72 && off === 0) landR = 1.7 * run.explodeRadius * (1 + run.pfRadius);
+    const meetX = hero.x + Math.sin(ap.angle) * range * run.convergeAt, meetZ = hero.z + Math.cos(ap.angle) * range * run.convergeAt;
+    const steps = Math.max(2, Math.floor(R / 0.85));
+    const stepLen = R / steps;
+    for (let i = 1; i <= steps; i++) {
+      if (arc) {
+        const sims = 3, sdt = stepLen / f.speed / sims;
+        for (let k = 0; k < sims; k++) {
+          const flown = Math.hypot(x - hero.x, z - hero.z) / R;
+          if (flown < HORNET_BOW_UNTIL) a += arc * HORNET_BOW_RATE * sdt;
+          else {
+            let diff = Math.atan2(meetX - x, meetZ - z) - a;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            a += clamp(diff, -HORNET_TURN * sdt, HORNET_TURN * sdt);
+          }
+          x += Math.sin(a) * f.speed * sdt; z += Math.cos(a) * f.speed * sdt;
+        }
+      } else { x += Math.sin(a) * stepLen; z += Math.cos(a) * stepLen; }
+      dot(x, z, brawler.id === 'puff' && puffCharge > 0.5);
+    }
+  }
+  for (let i = used; i < trajDots.length; i++) trajDots[i].visible = false;
+  if (landR > 0 && landX !== null) {
+    trajRing.visible = true;
+    trajRing.position.set(landX, 0.05, landZ);
+    trajRing.scale.setScalar(landR * (1 + Math.sin(performance.now() / 160) * 0.03));
+  } else trajRing.visible = false;
+}
+
+// ---- cursor aim line and crosshair (the only pointer in a round)
   aimGuide.visible = inRound;
+  if (!inRound) { for (const d of trajDots) d.visible = false; trajRing.visible = false; }
   if (inRound) {
     const ap = aimPoint();
     aimGuide.position.set(hero.x, 0.42, hero.z);
@@ -3251,6 +3327,7 @@ function draw(dt) {
     splitGuide.visible = run.muts.has('split');
     const beat = Math.sin(performance.now() / 190);
     aimArrowMat.opacity = 0.5 + beat * 0.08;                 // brighter than the old guide: it replaced the OS cursor
+    updateTrajectory(ap);
   }
 
   rootRing.visible = rootT > 0 && inRound;

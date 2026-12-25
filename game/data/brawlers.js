@@ -91,7 +91,7 @@ const BRAWLERS = [
     id: 'puff', name: 'PUFF', role: 'TANK', blurb: 'Hold to swell the sac. Let go and it pops.',
     hp: 7300, speed: 5.0, radius: 0.6, reload: 1.5, charge: 0.009, superName: 'SPORE BURST',
     color: PALETTE.blue, trim: PALETTE.magenta,
-    fire: { cooldown: 0.6, pellets: 1, spread: 0, damage: 510, speed: 14, range: 8.5, size: 0.38 },
+    fire: { cooldown: 0.72, pellets: 1, spread: 0, damage: 430, speed: 14, range: 8.5, size: 0.38 },
     stats: { hp: 0.95, speed: 0.42, range: 0.32 },
     chargeUp: 1.25,                    // seconds to fill the sac completely
     rage: 1.8,                         // damage taken worth of max health charges a full super
@@ -101,7 +101,7 @@ const BRAWLERS = [
     id: 'hornet', name: 'HORNET', role: 'SNIPER', blurb: 'Three stingers that meet. A scout she can steer.',
     hp: 3200, speed: 5.7, radius: 0.42, reload: 1.7, charge: 0.018, superName: 'SCOUT',
     color: PALETTE.red, trim: PALETTE.yellow,
-    fire: { cooldown: 0.6, pellets: 3, spread: 0.9, damage: 400, speed: 30, range: 14, size: 0.11, converge: true },
+    fire: { cooldown: 0.6, pellets: 3, spread: 0.9, damage: 400, speed: 19, range: 14, size: 0.2, converge: true },
     stats: { hp: 0.38, speed: 0.68, range: 0.95 },
   },
   {
