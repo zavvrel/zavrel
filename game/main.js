@@ -1004,6 +1004,7 @@ function spawnShot(o) {
     flat: o.flat ?? false,                                   // IRON SHELL: a pod that flies flat instead of lobbing
     poisonCloud: o.poisonCloud ?? false,                     // STICKY SPORES: the burst poisons the ground around it
     expRadius: o.expRadius ?? 1,                             // DETONATE: a sac that bursts wider
+    arc: o.arc ?? 0,                                     // HORNET: outward bow sign while the stinger curves in
     hits: 0,                                                 // how many bots this shot has already bitten
     returning: false,
     hitSet: new Set(),
@@ -1073,6 +1074,7 @@ function fireBrawler() {
       explosive: f.explosive || explodeNext, lob: f.lob,
       flat: !!f.lob && run.straightPods,
       home: meet && Math.abs(offset) > 1e-4 ? { x: meet.x, z: meet.z } : null,
+      arc: meet && Math.abs(offset) > 1e-4 ? Math.sign(offset) : 0,
       meet: !!meet && Math.abs(offset) > 1e-4,
       mid,
       bleed: run.pierceBleed > 0 ? dmg * run.pierceBleed : 0,
@@ -1189,11 +1191,12 @@ function throwBloom() {
   volley++;
   shotNo++;
   const ap = aimPoint();
-  const dmg = f.damage * (overdrive > 0 ? 1.6 : 1) * run.damageMul * (1 + run.fullDamage * frac) * (weakT > 0 ? 0.75 : 1);
+  const dmg = f.damage * (overdrive > 0 ? 1.6 : 1) * run.damageMul * (1 + run.fullDamage * frac) * (weakT > 0 ? 0.75 : 1)
+    * (run.bloomStill > 0 && stillT > 1.5 ? 1 + run.bloomStill : 1);   // REGROW
   const landed = volley;
   const lob = (x, z, damage) => throwBomb(hero.x, hero.z, x, z, damage, true, false, {
-    radius: (1.9 + run.bloomSize) * run.explodeRadius, color: brawler.color, volley: landed, size: 0.26,
-    t: Math.max(0.25, 0.9 * (1 - run.bloomFuse)),              // SHORT FUSE: it lands sooner
+    radius: (2.2 + run.bloomSize) * run.explodeRadius, color: brawler.color, volley: landed, size: 0.3,
+    t: Math.max(0.2, 0.55 * (1 - run.bloomFuse)),              // SHORT FUSE: it lands sooner
     onLand: b => trillBloom(b.tx, b.tz, damage, landed),
   });
   lob(ap.x, ap.z, dmg);
@@ -1206,12 +1209,12 @@ function throwBloom() {
   shake = Math.max(shake, 0.05);
   sound(300, 0.1, 'triangle', 640, 0.07);
   burst(hero.x + Math.sin(aim) * 0.6, hero.z + Math.cos(aim) * 0.6, 8, 'spark');
-  ringFx(ap.x, ap.z, brawler.trim, 0.3, (1.9 + run.bloomSize) * run.explodeRadius);
+  ringFx(clamp(ap.x, -ARENA_X + 0.6, ARENA_X - 0.6), clamp(ap.z, -ARENA_Z + 0.6, ARENA_Z - 0.6), brawler.trim, 0.3, (2.2 + run.bloomSize) * run.explodeRadius);
 }
 
 // The bloom lands, and once the second one is down the triangle closes between them and you.
 function trillBloom(x, z, dmg, landed) {
-  const R = (1.9 + run.bloomSize) * run.explodeRadius;
+  const R = (2.2 + run.bloomSize) * run.explodeRadius;
   aoeDamage(x, z, R, dmg, landed);
   burst(x, z, 18, 'kill');
   ringFx(x, z, brawler.color, 0.35, R);
@@ -1606,16 +1609,20 @@ function updateShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
     const s = shots[i];
 
-    if (s.home) {                                             // a converging stinger: out wide, then back to the line
+    if (s.home) {                                             // a converging stinger: bows wide, then curves back to the line
       const tx = s.home.x - s.x, tz = s.home.z - s.z;
       const td = Math.hypot(tx, tz);
+      const flown = 1 - s.left / s.maxLeft;                   // first third: bow outward; after that: curve in hard
       if (td < 0.4) s.home = null;                            // it met its mark; from here it flies straight on
-      else {
+      else if (s.arc && flown < 0.35) {
+        const have = Math.atan2(s.dx, s.dz) + s.arc * 1.5 * dt;
+        s.dx = Math.sin(have); s.dz = Math.cos(have);
+      } else {
         const want = Math.atan2(tx, tz), have = Math.atan2(s.dx, s.dz);
         let diff = want - have;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        const turn = clamp(diff, -3.4 * dt, 3.4 * dt);
+        const turn = clamp(diff, -5.5 * dt, 5.5 * dt);
         s.dx = Math.sin(have + turn);
         s.dz = Math.cos(have + turn);
       }
@@ -1771,6 +1778,8 @@ function updateShots(dt) {
 // Bombs
 // ---------------------------------------------------------------------------
 function throwBomb(x, z, tx, tz, damage, friendly = false, fire = false, opt = {}) {
+  tx = clamp(tx, -ARENA_X + 0.6, ARENA_X - 0.6);                 // a bloom aimed past the hedge lands at its foot, never off-map
+  tz = clamp(tz, -ARENA_Z + 0.6, ARENA_Z - 0.6);
   const mesh = new THREE.Mesh(geo.bullet, bombMat);
   mesh.scale.setScalar(opt.size ?? 0.2);
   mesh.position.set(x, 0.6, z);
