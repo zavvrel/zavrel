@@ -4,7 +4,7 @@ function eligibleCards(run, brawler) {
   const counts = {};
   for (const id of run.owned) counts[id] = (counts[id] || 0) + 1;
   const SHOT_MUTS = ['pierce', 'ricochet', 'split', 'explosive', 'chain', 'homing', 'poison', 'boomerang', 'frost'];
-  return UPGRADES.filter(u => !run.banned.includes(u.id) && (counts[u.id] ?? 0) < (u.max ?? 1) && (!u.need || (counts[u.need] ?? 0) > 0) && (!u.brawler || u.brawler === brawler.id)
+  return UPGRADES.filter(u => !run.banned.includes(u.id) && (counts[u.id] ?? 0) < (u.max ?? 1) && (!u.need || (counts[u.need] ?? 0) > 0) && (!u.needAny || u.needAny.some(n => (counts[n] ?? 0) > 0)) && (!u.brawler || u.brawler === brawler.id)
     && !(brawler.fire?.thrower && SHOT_MUTS.includes(u.id)));   // bombs ignore shot mutations: never offer dead cards
 }
 

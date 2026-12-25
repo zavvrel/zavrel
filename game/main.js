@@ -571,8 +571,8 @@ function build() {
   aimGuide.add(splitGuide);
   scene.add(aimGuide);
   // ---- trajectory preview: dots along the actual shot path + a landing ring, for every kit
-  trajMat = new THREE.MeshBasicMaterial({ color: PALETTE.foreground, transparent: true, opacity: 0.85, depthWrite: false });
-  const dotGeo = new THREE.CircleGeometry(0.09, 10);
+  trajMat = new THREE.MeshBasicMaterial({ color: PALETTE.foreground, transparent: true, opacity: 0.45, depthWrite: false });
+  const dotGeo = new THREE.CircleGeometry(0.055, 10);
   for (let i = 0; i < 72; i++) {
     const d = flat(new THREE.Mesh(dotGeo, trajMat));
     d.position.y = 0.05; d.visible = false;
@@ -3254,60 +3254,68 @@ function draw(dt) {
 function updateTrajectory(ap) {
   const f = brawler.fire;
   let used = 0;
-  const dot = (x, z, big = false) => {
+  const dot = (x, z) => {
     if (used >= trajDots.length) return;
     const d = trajDots[used++];
     d.visible = true;
     d.position.set(x, 0.05, z);
-    d.scale.setScalar(big ? 1.7 : 1);
   };
   trajMat.color.set(brawler.trim);
-  const range = f.range * run.rangeMul;
+  const R0 = f.range * run.rangeMul * (run.stillRange > 0 && stillT > 1.5 ? 1 + run.stillRange : 1);
   let landX = null, landZ = null, landR = 0;
-  const pellets = Math.min(5, f.pellets + run.pelletsBonus);
-  const offs = pellets > 1
-    ? [...new Set([0, -(pellets - 1) / 2, (pellets - 1) / 2].map(k => pellets > 2 ? k * f.spread / Math.max(1, pellets - 1) * 2 : k * f.spread / 2))]
-    : [0];
-  for (const off of offs) {
-    let a = ap.angle + off;
-    let x = hero.x + Math.sin(a) * 0.2, z = hero.z + Math.cos(a) * 0.2;
-    let R = range, arc = f.converge && Math.abs(off) > 1e-4 ? Math.sign(off) : 0;
-    if (brawler.id === 'puff') R = range * (0.5 + Math.max(puffCharge, 0.15) * 0.7);
-    if (f.lob || f.thrower) {                                  // lobbed shots land at the cursor, clamped to range and arena
+  // exact pellet layout of a normal volley (fireBrawler): outer + centre pellets only
+  const pellets = f.pellets + run.pelletsBonus;
+  const spread = f.spread * run.spreadMul;
+  const pick = pellets > 1 ? [0, Math.floor(pellets / 2), pellets - 1] : [0];
+  const seen = new Set();
+  for (const i of pick) {
+    if (seen.has(i)) continue; seen.add(i);
+    const off = pellets > 1 ? (i / (pellets - 1) - 0.5) * spread : 0;
+    let R = R0, a = ap.angle + off;
+    if (brawler.id === 'puff') R = R0 * (0.5 + puffCharge * 0.7);
+    const lobbed = !!(f.lob || f.thrower);
+    if (lobbed) {
       const tx = clamp(ap.x, -ARENA_X + 0.6, ARENA_X - 0.6), tz = clamp(ap.z, -ARENA_Z + 0.6, ARENA_Z - 0.6);
       const td = Math.hypot(tx - hero.x, tz - hero.z) || 0.01;
-      R = Math.min(td, range);
+      R = Math.min(td, R0);
       a = Math.atan2(tx - hero.x, tz - hero.z);
-      if (off === 0) { landX = hero.x + Math.sin(a) * R; landZ = hero.z + Math.cos(a) * R; landR = (f.thrower ? 2.2 + run.bloomSize : 1.7) * run.explodeRadius; }
+      if (i === pick[Math.floor(pick.length / 2)]) {
+        landX = hero.x + Math.sin(a) * R; landZ = hero.z + Math.cos(a) * R;
+        landR = (f.thrower ? (2.2 + run.bloomSize) * 0.62 : 1.7) * run.explodeRadius;   // Trill's ring drawn smaller, on purpose
+      }
     }
-    if (f.explosive && !landR && off === 0) { landX = hero.x + Math.sin(a) * R; landZ = hero.z + Math.cos(a) * R; landR = 1.7 * run.explodeRadius; }
-    if (brawler.id === 'puff' && puffCharge > 0.72 && off === 0) landR = 1.7 * run.explodeRadius * (1 + run.pfRadius);
-    const meetX = hero.x + Math.sin(ap.angle) * range * run.convergeAt, meetZ = hero.z + Math.cos(ap.angle) * range * run.convergeAt;
-    const steps = Math.max(2, Math.floor(R / 0.85));
-    const stepLen = R / steps;
-    for (let i = 1; i <= steps; i++) {
+    if ((f.explosive || (brawler.id === 'puff' && puffCharge > 0.72)) && !landR && i === pick[0]) {
+      landX = hero.x + Math.sin(a) * R; landZ = hero.z + Math.cos(a) * R;
+      landR = 1.7 * run.explodeRadius * (brawler.id === 'puff' ? 1 + run.pfRadius : 1) * 0.8;
+    }
+    const arc = f.converge && Math.abs(off) > 1e-4 ? Math.sign(off) : 0;
+    const meetX = hero.x + Math.sin(ap.angle) * f.range * run.rangeMul * run.convergeAt;
+    const meetZ = hero.z + Math.cos(ap.angle) * f.range * run.rangeMul * run.convergeAt;
+    let x = hero.x + Math.sin(a) * 0.2, z = hero.z + Math.cos(a) * 0.2, travelled = 0.2, step = 0;
+    while (travelled < R) {
+      const ds = Math.min(0.25, R - travelled);
       if (arc) {
-        const sims = 3, sdt = stepLen / f.speed / sims;
-        for (let k = 0; k < sims; k++) {
-          const flown = Math.hypot(x - hero.x, z - hero.z) / R;
-          if (flown < HORNET_BOW_UNTIL) a += arc * HORNET_BOW_RATE * sdt;
-          else {
-            let diff = Math.atan2(meetX - x, meetZ - z) - a;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            a += clamp(diff, -HORNET_TURN * sdt, HORNET_TURN * sdt);
-          }
-          x += Math.sin(a) * f.speed * sdt; z += Math.cos(a) * f.speed * sdt;
+        const dt = ds / f.speed;
+        const flown = travelled / R0;
+        if (flown < HORNET_BOW_UNTIL) a += arc * HORNET_BOW_RATE * dt;
+        else {
+          let diff = Math.atan2(meetX - x, meetZ - z) - a;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          a += clamp(diff, -HORNET_TURN * dt, HORNET_TURN * dt);
         }
-      } else { x += Math.sin(a) * stepLen; z += Math.cos(a) * stepLen; }
-      dot(x, z, brawler.id === 'puff' && puffCharge > 0.5);
+      }
+      x += Math.sin(a) * ds; z += Math.cos(a) * ds;
+      travelled += ds; step++;
+      if (!lobbed && pointInWalls(x, z, 0.15)) break;          // shots die on hedges: the preview stops there too
+      if (step % 5 === 1) dot(x, z);                            // a dot every ~1.25 steps: calm, not a laser show
     }
   }
   for (let i = used; i < trajDots.length; i++) trajDots[i].visible = false;
   if (landR > 0 && landX !== null) {
     trajRing.visible = true;
     trajRing.position.set(landX, 0.05, landZ);
-    trajRing.scale.setScalar(landR * (1 + Math.sin(performance.now() / 160) * 0.03));
+    trajRing.scale.setScalar(landR);
   } else trajRing.visible = false;
 }
 
