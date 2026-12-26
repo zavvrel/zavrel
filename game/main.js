@@ -2988,7 +2988,7 @@ function reset() {
   rootRing.visible = false;
   bloomRing.visible = false;
   shieldT = 0;
-  $('brawlerName').textContent = `${brawler.name} · ${brawler.superName}`;
+  $('brawlerName').textContent = `${brawler.icon ?? ''} ${brawler.name} · ${brawler.superName}`;
   $('waveLabel').textContent = 'WAVE 1';
 
   dropChest(map.chest[0], map.chest[1], 1);   // a starter chest, a short walk from the spawn

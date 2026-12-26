@@ -12,7 +12,7 @@ function statRow(label, value, color) {
 function buildBrawlerCards(brawlerIndex, chooseBrawler) {
   $('brawlers').innerHTML = BRAWLERS.map((b, i) => `
     <div class="card${i === brawlerIndex ? ' sel' : ''}" data-i="${i}">
-      <div class="disc" style="--c:${b.color}">${b.name[0]}</div>
+      <div class="disc" style="--c:${b.color}">${b.icon ?? b.name[0]}</div>
       <h2>${b.name}</h2>
       <p class="role" style="color:${b.color}">${b.role}</p>
       <p class="blurb dim">${b.blurb}</p>
