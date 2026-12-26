@@ -1529,3 +1529,9 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
 .detailTip { line-height: 1.4; }
 .detailStats { gap: 2px; }
 .detailTop { gap: 10px; }
+
+/* detail stats in one row + smaller portrait: SELECT button visible at 720p */
+.detailStats { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.detailStats .stat { flex-direction: column; align-items: stretch; gap: 2px; }
+.bicon.big { width: 48px; height: 48px; }
+.detailSuper { line-height: 1.35; }
