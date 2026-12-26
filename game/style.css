@@ -1575,6 +1575,6 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
 .menuBtn:active { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(255,255,255,.25), 0 2px 0 color-mix(in srgb, var(--accent) 45%, #000); }
 #pickBtn { box-shadow: inset 0 3px 0 rgba(255,255,255,.4), 0 7px 0 color-mix(in srgb, var(--accent) 45%, #000), 0 16px 30px color-mix(in srgb, var(--background) 50%, transparent); }
 #pickBtn:hover { box-shadow: inset 0 3px 0 rgba(255,255,255,.4), 0 7px 0 color-mix(in srgb, var(--accent) 45%, #000), 0 16px 30px color-mix(in srgb, var(--background) 50%, transparent); }
-#selectScreen .selPanel { height: min(660px, calc(100dvh - 28px)); }
+#selectScreen .selPanel { height: min(calc(100dvh - 24px), 700px); }
 .selBody { flex: 1 1 auto; min-height: 0; }
 #brawlerDetail { align-self: stretch; max-height: none; height: 100%; overflow-y: auto; }
