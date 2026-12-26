@@ -36,9 +36,16 @@ function statRow(label, value, color) {
   return `<div class="stat"><span>${label}</span><i><b style="width:${Math.round(value * 100)}%;background:${color}"></b></i></div>`;
 }
 
+const CLASSES = [
+  ['TANKS', ['grizz', 'bram', 'wren', 'puff']],
+  ['SNIPERS', ['pip', 'quill', 'hornet']],
+  ['ASSASSINS', ['thorn', 'sable', 'nix']],
+  ['SPECIALISTS', ['jolt', 'cinder', 'moss', 'fern', 'trill']],
+];
+
 function buildBrawlerCards(brawlerIndex, chooseBrawler, showDetail = null) {
   viewing = brawlerIndex;
-  $('brawlers').innerHTML = BRAWLERS.map((b, i) => `
+  const cardHtml = (b, i) => `
     <div class="card${i === brawlerIndex ? ' sel' : ''}" data-i="${i}">
       <div class="disc" style="--c:${b.color}">${iconSvg(b)}</div>
       <h2>${b.name}</h2>
@@ -47,8 +54,14 @@ function buildBrawlerCards(brawlerIndex, chooseBrawler, showDetail = null) {
       ${statRow('HP', b.stats.hp, b.color)}
       ${statRow('SPD', b.stats.speed, b.color)}
       ${statRow('RNG', b.stats.range, b.color)}
-    </div>`).join('');
+    </div>`;
+  $('brawlers').innerHTML = CLASSES.map(([cls, ids]) => `
+    <div class="roleHead">${cls}</div>
+    ${ids.map(id => { const i = BRAWLERS.findIndex(b => b.id === id); return cardHtml(BRAWLERS[i], i); }).join('')}
+  `).join('');
   $('brawlers').querySelectorAll('.card').forEach(card => card.addEventListener('click', () => { const i = Number(card.dataset.i); (showDetail ?? paintBrawlerDetail)(BRAWLERS[i], i, chooseBrawler, i === selectedIdx); }));
+  const sel = $('brawlers').querySelector('.card.sel');
+  if (sel) sel.scrollIntoView({ block: 'nearest' });
 }
 
 function buildMapTabs(mapIndex, chooseMap) {

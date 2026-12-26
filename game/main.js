@@ -710,7 +710,7 @@ function openSelect() { $('selectScreen').classList.add('show'); }
 function chooseBrawler(i) {
   brawlerIndex = (i + BRAWLERS.length) % BRAWLERS.length;
   brawler = BRAWLERS[brawlerIndex];
-  document.querySelectorAll('#brawlers .card').forEach((el, j) => el.classList.toggle('sel', j === brawlerIndex));
+  document.querySelectorAll('#brawlers .card').forEach(el => el.classList.toggle('sel', Number(el.dataset.i) === brawlerIndex));
   paintBrawlerDetail(brawler, brawlerIndex, chooseBrawler, true);
   saved.set('brawler', brawler.id);
   paintBest();
@@ -3612,6 +3612,7 @@ function show(next) {
   $('stats').hidden = true;
   if (next === 'paused') $('pauseStats').textContent = buildStats(brawler, run, maxHp(), kills);
   state = next;
+  document.body.dataset.state = next;
   if (next !== 'playing') { clearTouch(); editingBind = null; }
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
   $('selectScreen').classList.remove('show');   // any state change (BRAWL, pause, game over...) closes selection

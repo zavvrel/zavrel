@@ -1361,3 +1361,46 @@ input#nameInput { border-radius: 999px; }
   background: color-mix(in srgb, var(--background) 62%, transparent); padding: 12px 18px;
 }
 #board:empty { display: none; }
+
+/* ---- title: a proper centered card; HUD hidden outside a round ---- */
+body:not([data-state="playing"]):not([data-state="paused"]) #hud,
+body:not([data-state="playing"]):not([data-state="paused"]) #ammoDeck,
+body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display: none; }
+#title > div.screen-card, #title > div {
+  max-width: 600px; margin: 26px auto; padding: 26px 34px 22px;
+  background: color-mix(in srgb, var(--background) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); border-radius: 20px;
+  backdrop-filter: blur(4px);
+}
+.hero h1 { font-size: 64px; }
+#board {
+  margin: 16px auto 0; max-width: 460px; border: none; background: transparent; padding: 10px 4px 0;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 0;
+  text-align: center; font-size: 13px;
+}
+#board table { margin: 0 auto; }
+
+/* ---- select footer: two tidy rows, nothing squeezed ---- */
+.roleHead {
+  grid-column: 1 / -1; font-size: 12px; font-weight: 800; letter-spacing: 4px;
+  color: var(--accent); margin: 10px 0 0; padding-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.roleHead:first-child { margin-top: 0; }
+.selFoot {
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: "gardens best" "desc actions";
+  column-gap: 18px; row-gap: 6px; align-items: center;
+}
+.selFootGardens { grid-area: gardens; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.selFootGardens .selSub { margin: 0; }
+#mapRow { display: flex; gap: 8px; flex-wrap: wrap; }
+#mapRow .map-tab { padding: 6px 12px; font-size: 12px; }
+#pairBest { grid-area: best; margin: 0; text-align: right; }
+.selFootGardens + #mapPickLine, #mapPickLine { grid-area: desc; margin: 0; font-size: 12.5px; }
+.selActions { grid-area: actions; }
+@media (max-width: 760px) {
+  .selFoot { grid-template-areas: "gardens gardens" "best actions" "desc desc"; }
+  #pairBest { text-align: left; }
+  #title > div { margin: 12px; padding: 18px 16px; }
+  .hero h1 { font-size: 44px; }
+}
