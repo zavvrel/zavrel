@@ -5,7 +5,7 @@ body {
   overflow: hidden;
   background: var(--background);
   color: var(--foreground);
-  font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace;
+  font-family: "Trebuchet MS", "Segoe UI", Verdana, system-ui, sans-serif;
 }
 * {
   -webkit-tap-highlight-color: transparent;
@@ -1578,3 +1578,20 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
 #selectScreen .selPanel { height: min(calc(100dvh - 24px), 700px); }
 .selBody { flex: 1 1 auto; min-height: 0; }
 #brawlerDetail { align-self: stretch; max-height: none; height: 100%; overflow-y: auto; }
+
+/* ---- readable buttons (accent is pale: darken the fill, keep white text) ---- */
+.menuBtn {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 72%, #000), color-mix(in srgb, var(--accent) 55%, #000));
+  text-shadow: 0 2px 3px rgba(0,0,0,.55);
+}
+.menuBtn:hover { filter: brightness(1.14); }
+#pickBtn { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 78%, #000), color-mix(in srgb, var(--accent) 58%, #000)); }
+
+/* preview canvas in the detail panel */
+.previewWrap { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent); background: rgba(0,0,0,.28); flex: none; }
+.previewWrap canvas { display: block; width: 100%; height: 108px; }
+.previewTag {
+  position: absolute; top: 6px; left: 8px; font-size: 10px; font-weight: 800; letter-spacing: 2px;
+  color: #fff; background: color-mix(in srgb, var(--accent) 65%, #000); padding: 2px 8px; border-radius: 999px;
+}
+#brawlerDetail { gap: 6px; }
