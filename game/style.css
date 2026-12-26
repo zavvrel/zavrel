@@ -1601,3 +1601,14 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
 .bicon.big { width: 38px; height: 38px; }
 .detailSuper { padding: 6px 9px; }
 #brawlerDetail { padding: 10px 12px; }
+
+/* ---- buttons, simplified: flat accent, dark navy text, one soft shadow ---- */
+.menuBtn {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent));
+  color: #17203e; text-shadow: none; font-weight: 800;
+  border: none; border-bottom: 4px solid color-mix(in srgb, var(--accent) 62%, #000);
+  box-shadow: 0 4px 12px rgba(0,0,0,.35);
+}
+.menuBtn:hover { filter: brightness(1.06); box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+.menuBtn:active { border-bottom-width: 2px; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+#pickBtn, #playBtn, .detailSelect { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)); color: #17203e; }

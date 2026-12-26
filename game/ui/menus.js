@@ -47,79 +47,85 @@ const CLASSES = [
 
 // ---- animated preview in the detail panel: the brawler's shots, then their super, on loop
 let prevRaf = null;
+// Animated preview, driven by the brawler's real fire data: pellet counts, spread,
+// speeds, ranges, lob arcs and converge points all mirror the game (canvas-scaled).
 function startPreview(b) {
   cancelAnimationFrame(prevRaf);
   const cv = $('brawlerPreview');
   if (!cv) return;
   const ctx = cv.getContext('2d');
-  const W = cv.width, H = cv.height;
-  const hero = { x: W * 0.16, y: H * 0.58 };
-  const dummies = [{ x: W * 0.66, y: H * 0.34 }, { x: W * 0.8, y: H * 0.62 }, { x: W * 0.58, y: H * 0.8 }];
-  let shots = [], parts = [], rings = [], beams = [], sched = [], phase = 0, t = 0, last = performance.now(), tri = null, sac = 0;
+  const C2 = b.color;
+  const W = cv.width, H = cv.height, S = 15;                       // px per world unit
+  const F = b.fire;
+  const hero = { x: W * 0.14, y: H * 0.58 };
+  const dummies = [{ x: W * 0.68, y: H * 0.3 }, { x: W * 0.82, y: H * 0.64 }, { x: W * 0.56, y: H * 0.82 }];
+  const rangePx = Math.min(F.range * S, W - hero.x - 14);
+  const spdPx = F.speed * S;
+  const meet = F.converge ? { x: hero.x + rangePx * 0.72, y: hero.y } : null;
+  let shots = [], parts = [], rings = [], beams = [], sched = [], phase = 0, t = 0, last = performance.now(), tri = null, sac = 0, scout = null, heroAt = { ...hero };
+  const shot = (a, o = {}) => shots.push({ x: heroAt.x + 13, y: heroAt.y, a, sp: o.sp ?? spdPx, curve: o.curve || 0, home: o.home || null, size: Math.max(3, o.size ?? F.size * S * 1.5), lob: o.lob || 0, tx: o.tx, ty: o.ty, sx: heroAt.x + 13, sy: heroAt.y, t: 0, life: o.life ?? (rangePx / spdPx) * 1.15, col: o.col || null });
+  const burst = (x, y, n, col) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 30 + Math.random() * 120; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: .35 + Math.random() * .4, col }); } };
+  const ring = (x, y, r, col, w = 2.5) => rings.push({ x, y, r: 2, max: r, t: 0, life: .55, col, w });
   const every = (dt, n, fn) => { for (let i = 0; i < n; i++) sched.push({ at: i * dt, fn }); };
-  const shot = (a, sp, o = {}) => shots.push({ x: hero.x + 14, y: hero.y, a, sp, curve: o.curve || 0, home: o.home || null, size: o.size || 4, lob: o.lob || 0, sx: hero.x + 14, sy: hero.y, t: 0, life: o.life || 1.15, col: o.col || null });
-  const burst = (x, y, n, col) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 30 + Math.random() * 110; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: .35 + Math.random() * .4, col }); } };
-  const ring = (x, y, r, col, w = 2.5) => rings.push({ x, y, r: 2, max: r, t: 0, life: .5, col, w });
-  const volley = (angles, sp, o = {}) => angles.forEach(a => shot(a, sp, o));
-
-  function attackDemo() {
-    const C = b.color;
-    switch (b.id) {
-      case 'grizz': every(.45, 3, () => volley([-.28, -.14, 0, .14, .28], 270, { size: 5 })); break;
-      case 'pip': every(.6, 3, () => shot(0, 440, { size: 7 })); break;
-      case 'jolt': every(.14, 9, () => shot((Math.random() - .5) * .16, 310, { size: 3.5 })); break;
-      case 'cinder': every(.5, 3, () => shot(-0.1 + Math.random() * .2, 300, { lob: 1, size: 6 })); break;
-      case 'thorn': every(.5, 3, () => volley([-.13, 0, .13], 330, { size: 4.5, life: .5 })); break;
-      case 'moss': every(.5, 3, () => volley([-.1, .1], 250, { size: 4.5 })); break;
-      case 'sable': every(.55, 3, () => shot(0, 320, { size: 8, life: .7 })); break;
-      case 'wren': every(.6, 3, () => volley([-.07, .07], 210, { size: 6.5 })); break;
-      case 'nix': every(.3, 4, () => shot((Math.random() - .5) * .1, 400, { size: 3.5 })); break;
-      case 'quill': every(.7, 3, () => [-0.16, 0, 0.16].forEach(off => shot(off, 360, { size: 4, home: off ? { x: hero.x + 230, y: hero.y } : null }))); break;
-      case 'bram': every(.65, 3, () => shot(0, 190, { size: 9 })); break;
-      case 'fern': every(.45, 3, () => volley([-.09, .09], 230, { size: 4 })); break;
-      case 'puff': every(1.15, 3, () => { sac = 0.01; sched.push({ at: .95, fn: () => { sac = 0; shot(0, 300, { size: 11, life: .8 }); ring(hero.x + 16, hero.y, 30, C, 3); burst(hero.x + 16, hero.y, 10, C); } }); }); break;
-      case 'hornet': every(.65, 3, () => [-0.3, 0, 0.3].forEach(off => shot(off, 230, { size: 6, curve: Math.sign(off) * 1.5, home: off ? { x: hero.x + 240, y: hero.y } : null }))); break;
-      case 'trill': every(1.1, 2, () => { const tx = W * .62, ty = H * .3 + Math.random() * H * .4; shot(Math.atan2(ty - hero.y, tx - hero.x), 320, { lob: 1, size: 7, life: 1.3 }); sched.push({ at: .32, fn: () => { tri = [{ x: hero.x, y: hero.y }, { x: tx, y: ty }]; } }); }); break;
-      default: every(.5, 3, () => shot(0, 300));
+  // the attack, exactly as fireBrawler lays it out: N pellets, (i/(N-1)-0.5)*spread
+  function volley() {
+    const n = F.pellets;
+    for (let i = 0; i < n; i++) {
+      const off = n > 1 ? (i / (n - 1) - 0.5) * F.spread : 0;
+      if (F.lob || F.thrower) {
+        const tx = dummies[i % 3].x, ty = dummies[i % 3].y;
+        shot(Math.atan2(ty - heroAt.y, tx - heroAt.x), { lob: 1, tx, ty, life: 1.2 });
+      } else shot(off, { home: meet && Math.abs(off) > 1e-4 ? meet : null, curve: meet && Math.abs(off) > 1e-4 ? Math.sign(off) * 1.6 : 0 });
     }
   }
 
+  function attackDemo() {
+    if (b.id === 'puff') {                                        // hold to swell (chargeUp), release to pop
+      every(1.5, 2, () => { sac = 0.01; sched.push({ at: 1.15, fn: () => { const c = sac; sac = 0; shot(0, { size: F.size * S * (0.65 + c * 1.4) * 1.5, sp: F.speed * S, life: fLife() }); ring(heroAt.x + 16, heroAt.y, 8 + c * 30, b.trim, 3); burst(heroAt.x + 16, heroAt.y, 6 + Math.round(c * 10), b.color); } }); });
+    } else if (b.id === 'trill') {                                // two blooms, then the triangle closes
+      every(1.5, 2, () => { const d = dummies[Math.floor(Math.random() * 3)]; shot(Math.atan2(d.y - heroAt.y, d.x - heroAt.x), { lob: 1, tx: d.x, ty: d.y, life: 1.2, size: 7 }); sched.push({ at: .5, fn: () => { (tri ??= []).push({ x: d.x, y: d.y }); if (tri.length === 2) tri = [{ x: heroAt.x, y: heroAt.y }, ...tri]; } }); });
+    } else {
+      const dt = b.id === 'jolt' ? .16 : b.id === 'pip' ? .6 : F.cooldown * 0.9;
+      every(dt, Math.max(2, Math.round(2.6 / dt)), volley);
+    }
+  }
+  const fLife = () => (F.range / F.speed) * 1.1;
+
+  // the super, drawn at its real size/shape (world units × S, capped to the canvas)
   function superDemo() {
-    const C = b.color, hx = hero.x, hy = hero.y;
+    const C = b.color, hx = heroAt.x, hy = heroAt.y;
+    const R = w => Math.min(w * S, W * 0.62);
     switch (b.id) {
-      case 'grizz': ring(hx, hy, 95, C, 5); burst(hx, hy, 26, C); break;
-      case 'pip': beams.push({ x1: hx, y1: hy, x2: W - 8, y2: hy, t: 0, life: .4, col: C, w: 7 }); burst(W * .7, hy, 12, C); break;
-      case 'jolt': ring(hx, hy, 60, C, 3); dummies.forEach(d => beams.push({ x1: hx, y1: hy, x2: d.x, y2: d.y, t: 0, life: .3, col: C, w: 2.5, jag: true })); break;
-      case 'cinder': dummies.forEach((d, i) => sched.push({ at: i * .16, fn: () => { shot(Math.atan2(d.y - 20, d.x - (hx + 14)) * 0 + -0.9, 340, { lob: 1, size: 7 }); shots[shots.length - 1].tx = d.x; shots[shots.length - 1].ty = d.y; } })); break;
-      case 'thorn': beams.push({ x1: hx, y1: hy, x2: hx + 210, y2: hy - 14, t: 0, life: .35, col: C, w: 6 }); burst(hx + 200, hy - 10, 14, C); break;
-      case 'moss': ring(hx, hy, 80, C, 4); burst(hx, hy - 8, 16, '#7de08a'); break;
-      case 'sable': beams.push({ arc: true, x: hx + 60, y: hy, r: 58, t: 0, life: .35, col: C, w: 6 }); break;
-      case 'wren': for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; ring(hx + 190 + Math.cos(a) * 40, hy + Math.sin(a) * 40, 9, C, 2); } burst(hx + 190, hy, 12, C); break;
-      case 'nix': beams.push({ x1: hx - 10, y1: hy + 16, x2: hx + 200, y2: hy - 24, t: 0, life: .35, col: C, w: 3, jag: true }); break;
-      case 'quill': [-26, 0, 26].forEach(dy => beams.push({ x1: hx, y1: hy + dy, x2: W - 8, y2: hy + dy, t: 0, life: .4, col: C, w: 5 })); break;
-      case 'bram': ring(hx + 130, hy, 85, C, 5); burst(hx + 130, hy, 20, C); break;
-      case 'fern': ring(hx + 170, hy, 75, C, 4); burst(hx + 170, hy, 18, '#8fe388'); break;
-      case 'puff': for (let i = 0; i < 8; i++) shot(i / 8 * 6.28, 240, { size: 6, curve: .9 }); ring(hx, hy, 55, b.trim, 3); break;
-      case 'hornet': sched.push({ at: 0, fn: () => shot(0, 210, { size: 6, curve: 2.6, life: 1.6 }) }); break;
-      case 'trill': { const pts = [dummies[0], dummies[1], dummies[2]]; pts.forEach((d, i) => sched.push({ at: i * .4, fn: () => { ring(d.x, d.y, 34, C, 4); burst(d.x, d.y, 16, C); } })); tri = [{ x: hx, y: hy }, ...pts.map(d => ({ x: d.x, y: d.y }))]; } break;
+      case 'grizz': ring(hx, hy, R(6.5), C, 5); burst(hx, hy, 26, C); dummies.forEach(d => { if (Math.hypot(d.x - hx, d.y - hy) < R(6.5)) burst(d.x, d.y, 8, '#ffd7d7'); }); break;
+      case 'pip': beams.push({ x1: hx, y1: hy, x2: hx + R(20), y2: hy, t: 0, life: .45, col: C, w: 7 }); break;
+      case 'jolt': ring(hx, hy, 42, C, 3); every(.13, 12, () => { const d = dummies[Math.floor(Math.random() * 3)]; beams.push({ x1: hx, y1: hy, x2: d.x, y2: d.y, t: 0, life: .22, col: C, w: 2.2, jag: true }); shot((Math.random() - .5) * .35, { size: 3.5 }); }); break;
+      case 'cinder': dummies.forEach((d, i) => sched.push({ at: i * .18, fn: () => shot(-1.1, { lob: 1, tx: d.x, ty: d.y, life: 1.2, size: 7 }) })); break;
+      case 'thorn': { const ex = hx + R(7.5), ey = hy - 12; beams.push({ x1: hx, y1: hy, x2: ex, y2: ey, t: 0, life: .3, col: C, w: 6 }); burst(ex, ey, 16, C); } break;
+      case 'moss': ring(hx, hy, R(7), C, 4); for (let i = 0; i < 10; i++) parts.push({ x: hx + (Math.random() - .5) * 70, y: hy + 10, vx: 0, vy: -46, t: 0, life: 1, col: '#7de08a' }); break;
+      case 'sable': beams.push({ arc: true, x: hx + 40, y: hy, r: R(5.4), t: 0, life: .35, col: C, w: 6 }); break;
+      case 'wren': { const cx = hx + 170, cy = hy; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; ring(cx + Math.cos(a) * R(2.2), cy + Math.sin(a) * R(2.2), 10, C, 2.5); } burst(cx, cy, 12, C); } break;
+      case 'nix': { const ex = hx + R(8), ey = hy - 18; beams.push({ x1: hx, y1: hy, x2: ex, y2: ey, t: 0, life: .4, col: C, w: 3, jag: true }); burst(ex, ey, 12, C); } break;
+      case 'quill': [-0.28, 0, 0.28].forEach(off => beams.push({ x1: hx, y1: hy, x2: hx + Math.cos(off) * R(22), y2: hy + Math.sin(off) * R(22), t: 0, life: .45, col: C, w: 5 })); break;
+      case 'bram': ring(hx + 120, hy, R(6), C, 5); burst(hx + 120, hy, 22, C); break;
+      case 'fern': ring(hx + 160, hy, R(5.5), C, 4); dummies.forEach(d => parts.push({ x: d.x, y: d.y, vx: 0, vy: -22, t: 0, life: 1.4, col: '#8fe388' })); break;
+      case 'puff': for (let i = 0; i < 6; i++) shot(i / 6 * 6.28 + .26, { size: 6, sp: 11 * S, curve: .8, life: .9 }); ring(hx, hy, 46, b.trim, 3); break;
+      case 'hornet': scout = { x: hx + 16, y: hy, a: 0, t: 0 }; break;
+      case 'trill': { tri = [{ x: hx, y: hy }, ...dummies.map(d => ({ x: d.x, y: d.y }))]; dummies.forEach((d, i) => sched.push({ at: i * .45, fn: () => { ring(d.x, d.y, 36, C, 4); burst(d.x, d.y, 16, C); } })); } break;
       default: ring(hx, hy, 70, C, 4);
     }
   }
 
   function frame(now) {
-    const cv2 = $('brawlerPreview');
-    if (!cv2 || !$('selectScreen').classList.contains('show')) return;   // stop when the panel closes
+    if (!$('brawlerPreview') || !$('selectScreen').classList.contains('show')) return;
     const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
-    if (t > 3.4) { t = 0; phase = 1 - phase; shots = []; parts = []; rings = []; beams = []; sched = []; tri = null; sac = 0; $('previewTag').textContent = phase ? 'SUPER' : 'ATTACK'; (phase ? superDemo : attackDemo)(); }
+    if (t > 3.4) { t = 0; phase = 1 - phase; shots = []; parts = []; rings = []; beams = []; sched = []; tri = null; sac = 0; scout = null; heroAt = { ...hero }; $('previewTag').textContent = phase ? 'SUPER' : 'ATTACK'; (phase ? superDemo : attackDemo)(); }
     for (let i = sched.length - 1; i >= 0; i--) if (t >= sched[i].at) { const f = sched[i].fn; sched.splice(i, 1); f(); }
-    if (sac > 0) sac = Math.min(1, sac + dt / .95);
+    if (sac > 0) sac = Math.min(1, sac + dt / 1.15);
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(255,255,255,.045)';
     ctx.beginPath(); ctx.ellipse(W / 2, H / 2, W * .46, H * .42, 0, 0, 6.29); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1.5; ctx.stroke();
-    // dummies
     for (const d of dummies) { ctx.fillStyle = '#5b6472'; ctx.beginPath(); ctx.arc(d.x, d.y, 11, 0, 6.29); ctx.fill(); ctx.fillStyle = '#ffd7d7'; ctx.fillRect(d.x - 5, d.y - 17, 10, 3); }
-    // triangle lines (trill)
     if (tri && tri.length > 1) {
       ctx.strokeStyle = b.trim; ctx.lineWidth = 3; ctx.globalAlpha = .85;
       ctx.beginPath();
@@ -127,7 +133,6 @@ function startPreview(b) {
       else { ctx.moveTo(tri[0].x, tri[0].y); tri.slice(1).forEach(p => ctx.lineTo(p.x, p.y)); ctx.closePath(); }
       ctx.stroke(); ctx.globalAlpha = 1;
     }
-    // beams
     for (let i = beams.length - 1; i >= 0; i--) {
       const bm = beams[i]; bm.t += dt;
       ctx.strokeStyle = bm.col; ctx.globalAlpha = Math.max(0, 1 - bm.t / bm.life); ctx.lineWidth = bm.w; ctx.lineCap = 'round';
@@ -138,7 +143,6 @@ function startPreview(b) {
       ctx.stroke(); ctx.globalAlpha = 1;
       if (bm.t > bm.life) beams.splice(i, 1);
     }
-    // shots
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i]; s.t += dt;
       if (s.curve) s.a += s.curve * dt * (s.t < s.life * .45 ? 1 : -0.6);
@@ -151,7 +155,7 @@ function startPreview(b) {
         const k = Math.min(1, s.t / .55);
         const tx = s.tx ?? (s.sx + Math.cos(s.a) * 220), ty = s.ty ?? (s.sy + Math.sin(s.a) * 150);
         s.x = s.sx + (tx - s.sx) * k; s.y = s.sy + (ty - s.sy) * k;
-        const lift = Math.sin(Math.min(1, k) * Math.PI) * 42;
+        const lift = Math.sin(k * Math.PI) * 42;
         ctx.fillStyle = s.col || b.color; ctx.beginPath(); ctx.arc(s.x, s.y - lift, s.size, 0, 6.29); ctx.fill();
         ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(s.x, s.y, s.size * .8, s.size * .35, 0, 0, 6.29); ctx.fill();
         if (k >= 1) { ring(tx, ty, 26, b.color, 3); burst(tx, ty, 12, b.color); shots.splice(i, 1); }
@@ -160,23 +164,30 @@ function startPreview(b) {
       s.x += Math.cos(s.a) * s.sp * dt; s.y += Math.sin(s.a) * s.sp * dt;
       ctx.fillStyle = s.col || b.color; ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, 6.29); ctx.fill();
       ctx.globalAlpha = .35; ctx.beginPath(); ctx.arc(s.x - Math.cos(s.a) * 8, s.y - Math.sin(s.a) * 8, s.size * .6, 0, 6.29); ctx.fill(); ctx.globalAlpha = 1;
-      for (const d of dummies) if (Math.hypot(s.x - d.x, s.y - d.y) < 13 + s.size) { burst(s.x, s.y, 7, b.color); shots.splice(i, 1); break; }
-      if (shots.includes(s) && (s.t > s.life || s.x > W + 20 || s.x < -20 || s.y < -20 || s.y > H + 20)) shots.splice(i, 1);
+      let dead = s.t > s.life || s.x > W + 20 || s.x < -20 || s.y < -20 || s.y > H + 20;
+      for (const d of dummies) if (Math.hypot(s.x - d.x, s.y - d.y) < 13 + s.size) { burst(s.x, s.y, 7, b.color); dead = true; break; }
+      if (dead) shots.splice(i, 1);
     }
-    // particles + rings
     for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; ctx.globalAlpha = Math.max(0, 1 - p.t / p.life); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, 6.29); ctx.fill(); ctx.globalAlpha = 1; if (p.t > p.life) parts.splice(i, 1); }
     for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.life; ctx.globalAlpha = Math.max(0, 1 - k); ctx.strokeStyle = r.col; ctx.lineWidth = r.w; ctx.beginPath(); ctx.arc(r.x, r.y, 2 + (r.max - 2) * k, 0, 6.29); ctx.stroke(); ctx.globalAlpha = 1; if (k >= 1) rings.splice(i, 1); }
-    // hero (+ puff sac)
-    ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(hero.x, hero.y, 13, 0, 6.29); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(hero.x, hero.y, 13, 0, 6.29); ctx.stroke();
-    if (sac > 0) { ctx.fillStyle = b.trim; ctx.globalAlpha = .85; ctx.beginPath(); ctx.arc(hero.x, hero.y - 16, 4 + sac * 11, 0, 6.29); ctx.fill(); ctx.globalAlpha = 1; }
+    if (scout) {
+      scout.t += dt;
+      scout.a += Math.sin(scout.t * 5) * 2.4 * dt;
+      scout.x += Math.cos(scout.a) * 210 * dt; scout.y += Math.sin(scout.a) * 210 * dt;
+      ctx.strokeStyle = b.trim; ctx.globalAlpha = .55; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(heroAt.x, heroAt.y); ctx.lineTo(scout.x, scout.y); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.fillStyle = C2; ctx.beginPath(); ctx.arc(scout.x, scout.y, 6, 0, 6.29); ctx.fill();
+      if (scout.t > 1.25) { ring(scout.x, scout.y, 44, C2, 4); burst(scout.x, scout.y, 18, C2); scout = null; }
+    }
+    ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(heroAt.x, heroAt.y, 13, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(heroAt.x, heroAt.y, 13, 0, 6.29); ctx.stroke();
+    if (sac > 0) { ctx.fillStyle = b.trim; ctx.globalAlpha = .85; ctx.beginPath(); ctx.arc(heroAt.x, heroAt.y - 16, 4 + sac * 11, 0, 6.29); ctx.fill(); ctx.globalAlpha = 1; }
     prevRaf = requestAnimationFrame(frame);
   }
   attackDemo();
   $('previewTag').textContent = 'ATTACK';
   prevRaf = requestAnimationFrame(frame);
 }
-
 
 function buildBrawlerCards(brawlerIndex, chooseBrawler, showDetail = null) {
   viewing = brawlerIndex;
