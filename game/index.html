@@ -54,16 +54,25 @@
   <div id="board"></div>
 </div></div>
 
-<div id="selectScreen" class="screen"><div class="panel">
-  <div class="heroBadge">SELECT</div>
-  <h1 class="selTitle">CHOOSE YOUR BRAWLER</h1>
-  <div id="brawlers"></div>
-  <h2 class="selSub">GARDEN</h2>
-  <div id="mapRow" role="group" aria-label="Pick a garden"></div>
-  <p id="mapPickLine" class="dim"></p>
-  <div id="pairBest"></div>
-  <p class="selActions"><button class="menuBtn" id="backBtn">BACK</button> <button class="menuBtn bigBtn" id="playBtn">BRAWL</button></p>
-  <p class="dim"><span class="key">A</span> <span class="key">D</span> brawler · <span class="key">W</span> <span class="key">S</span> garden · <span class="key">Space</span> to brawl</p>
+<div id="selectScreen" class="screen"><div class="panel selPanel">
+  <div class="selHead">
+    <div class="heroBadge">SELECT</div>
+    <h1 class="selTitle">CHOOSE YOUR BRAWLER</h1>
+    <p class="dim selHint">Click a brawler to read about them, then SELECT · <span class="key">A</span><span class="key">D</span> browse · <span class="key">Space</span> brawl</p>
+  </div>
+  <div class="selBody">
+    <div id="brawlers"></div>
+    <aside id="brawlerDetail"></aside>
+  </div>
+  <div class="selFoot">
+    <div class="selFootGardens">
+      <h2 class="selSub">GARDEN</h2>
+      <div id="mapRow" role="group" aria-label="Pick a garden"></div>
+      <p id="mapPickLine" class="dim"></p>
+    </div>
+    <div id="pairBest"></div>
+    <p class="selActions"><button class="menuBtn" id="backBtn">BACK</button> <button class="menuBtn bigBtn" id="playBtn">BRAWL</button></p>
+  </div>
 </div></div>
 
 <div id="paused" class="screen"><div>

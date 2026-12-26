@@ -1,6 +1,6 @@
 import { createEnemyUpdate } from './systems/enemies.js';
 import { createMeshBuilders } from './core/meshes.js';
-import { buildBrawlerCards, buildMapTabs, paintCards } from './ui/menus.js';
+import { buildBrawlerCards, buildMapTabs, paintCards, paintBrawlerDetail } from './ui/menus.js';
 import { PALETTE, launchParam } from './core/theme.js';
 import { saved, savedIndex } from './core/storage.js';
 import { renderer, scene, camera, fitCamera, sun } from './core/renderer.js';
@@ -645,6 +645,7 @@ function build() {
     barTrackMat, barFillMat, chestMat, chestLidMat, chestBandMat, chestGlowMat
   }));
   buildBrawlerCards(brawlerIndex, chooseBrawler);
+  paintBrawlerDetail(BRAWLERS[brawlerIndex], brawlerIndex, chooseBrawler, true);
 
   // ---- your name, and the board of best runs
   const nameInput = $('nameInput');
@@ -710,6 +711,7 @@ function chooseBrawler(i) {
   brawlerIndex = (i + BRAWLERS.length) % BRAWLERS.length;
   brawler = BRAWLERS[brawlerIndex];
   document.querySelectorAll('#brawlers .card').forEach((el, j) => el.classList.toggle('sel', j === brawlerIndex));
+  paintBrawlerDetail(brawler, brawlerIndex, chooseBrawler, true);
   saved.set('brawler', brawler.id);
   paintBest();
   paintPlayer();
@@ -2988,7 +2990,7 @@ function reset() {
   rootRing.visible = false;
   bloomRing.visible = false;
   shieldT = 0;
-  $('brawlerName').textContent = `${brawler.icon ?? ''} ${brawler.name} · ${brawler.superName}`;
+  $('brawlerName').textContent = `${brawler.name} · ${brawler.superName}`;
   $('waveLabel').textContent = 'WAVE 1';
 
   dropChest(map.chest[0], map.chest[1], 1);   // a starter chest, a short walk from the spawn

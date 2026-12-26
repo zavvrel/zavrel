@@ -1,6 +1,33 @@
 import { BRAWLERS } from '../data/brawlers.js';
 import { MAPS } from '../data/maps.js';
 import { cardDetail } from '../systems/chests.js';
+import { ICONS, INFO } from '../data/brawlerInfo.js';
+
+let viewing = 0, selectedIdx = 0;
+function iconSvg(b, big = false) {
+  return `<svg class="bicon${big ? ' big' : ''}" viewBox="0 0 24 24" style="--c:${b.color}">${ICONS[b.id] ?? ''}</svg>`;
+}
+
+// The read on a brawler: portrait, blurb, how the super works, a tip — and SELECT.
+function paintBrawlerDetail(b, i, chooseBrawler, isSel = false) {
+  viewing = i;
+  if (isSel) selectedIdx = i;
+  const info = INFO[b.id] ?? { about: b.blurb, super: '', tip: '' };
+  const selected = i === selectedIdx;
+  $('brawlerDetail').innerHTML = `
+    <div class="detailTop" style="--c:${b.color}">
+      ${iconSvg(b, true)}
+      <div><h2>${b.name}</h2><p class="role" style="color:${b.color}">${b.role}</p></div>
+    </div>
+    <p class="detailAbout">${info.about}</p>
+    <p class="detailSuper"><span class="key">E</span> ${info.super}</p>
+    <p class="detailTip">${info.tip}</p>
+    <div class="detailStats">
+      ${statRow('HP', b.stats.hp, b.color)}${statRow('SPD', b.stats.speed, b.color)}${statRow('RNG', b.stats.range, b.color)}
+    </div>
+    <button class="menuBtn detailSelect" id="detailSelect" ${selected ? 'disabled' : ''}>${selected ? 'SELECTED' : 'SELECT ' + b.name}</button>`;
+  $('detailSelect').addEventListener('click', () => chooseBrawler(viewing));
+}
 
 const $ = id => document.getElementById(id);
 const BANISH_LIMIT = 3;
@@ -9,10 +36,11 @@ function statRow(label, value, color) {
   return `<div class="stat"><span>${label}</span><i><b style="width:${Math.round(value * 100)}%;background:${color}"></b></i></div>`;
 }
 
-function buildBrawlerCards(brawlerIndex, chooseBrawler) {
+function buildBrawlerCards(brawlerIndex, chooseBrawler, showDetail = null) {
+  viewing = brawlerIndex;
   $('brawlers').innerHTML = BRAWLERS.map((b, i) => `
     <div class="card${i === brawlerIndex ? ' sel' : ''}" data-i="${i}">
-      <div class="disc" style="--c:${b.color}">${b.icon ?? b.name[0]}</div>
+      <div class="disc" style="--c:${b.color}">${iconSvg(b)}</div>
       <h2>${b.name}</h2>
       <p class="role" style="color:${b.color}">${b.role}</p>
       <p class="blurb dim">${b.blurb}</p>
@@ -20,7 +48,7 @@ function buildBrawlerCards(brawlerIndex, chooseBrawler) {
       ${statRow('SPD', b.stats.speed, b.color)}
       ${statRow('RNG', b.stats.range, b.color)}
     </div>`).join('');
-  $('brawlers').querySelectorAll('.card').forEach(card => card.addEventListener('click', () => chooseBrawler(Number(card.dataset.i))));
+  $('brawlers').querySelectorAll('.card').forEach(card => card.addEventListener('click', () => { const i = Number(card.dataset.i); (showDetail ?? paintBrawlerDetail)(BRAWLERS[i], i, chooseBrawler, i === selectedIdx); }));
 }
 
 function buildMapTabs(mapIndex, chooseMap) {
@@ -49,4 +77,4 @@ function paintCards({ banish, fresh, cardChoices, run, brawler, isTouch, chooseC
   $('cardRow').querySelectorAll('.pick').forEach(btn => btn.addEventListener('click', () => chooseCard(Number(btn.dataset.i))));
 }
 
-export { buildBrawlerCards, buildMapTabs, paintCards };
+export { buildBrawlerCards, buildMapTabs, paintCards, paintBrawlerDetail };
