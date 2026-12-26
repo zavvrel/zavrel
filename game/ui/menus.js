@@ -85,7 +85,7 @@ function startPreview(b) {
       if (F.lob || F.thrower) {
         const tx = dummies[i % 3].x, ty = dummies[i % 3].y;
         shot(Math.atan2(ty - heroAt.y, tx - heroAt.x), { lob: 1, tx, ty, life: 1.2 });
-      } else shot(off, { home: meet && Math.abs(off) > 1e-4 ? meet : null, curve: meet && Math.abs(off) > 1e-4 ? Math.sign(off) * 1.6 : 0 });
+      } else shot(off, { home: meet && Math.abs(off) > 1e-4 ? meet : null, curve: meet && Math.abs(off) > 1e-4 ? Math.sign(off) * 0.35 : 0 });
     }
   }
 
@@ -159,12 +159,15 @@ function startPreview(b) {
     }
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i]; s.t += dt;
-      if (s.curve) s.a += s.curve * dt * (s.t < s.life * .45 ? 1 : -0.6);
-      if (s.home) {
-        const want = Math.atan2(s.home.y - s.y, s.home.x - s.x);
-        let diff = want - s.a; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
-        s.a += Math.max(-3.4 * dt, Math.min(3.4 * dt, diff));
-      }
+      if (s.home) {                                             // converge, as in game: slight bow, then a gentle steer at 2.4 rad/s
+        const flown = Math.hypot(s.x - s.sx, s.y - s.sy) / rangePx;
+        if (s.curve && flown < 0.7) s.a += s.curve * dt;
+        else {
+          const want = Math.atan2(s.home.y - s.y, s.home.x - s.x);
+          let diff = want - s.a; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
+          s.a += Math.max(-2.4 * dt, Math.min(2.4 * dt, diff));
+        }
+      } else if (s.curve) s.a += s.curve * dt * (s.t < s.life * .45 ? 1 : -0.6);
       if (s.lob) {
         const k = Math.min(1, s.t / .55);
         const tx = s.tx ?? (s.sx + Math.cos(s.a) * 220), ty = s.ty ?? (s.sy + Math.sin(s.a) * 150);
@@ -186,12 +189,13 @@ function startPreview(b) {
     for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.life; ctx.globalAlpha = Math.max(0, 1 - k); ctx.strokeStyle = r.col; ctx.lineWidth = r.w; ctx.beginPath(); ctx.arc(r.x, r.y, 2 + (r.max - 2) * k, 0, 6.29); ctx.stroke(); ctx.globalAlpha = 1; if (k >= 1) rings.splice(i, 1); }
     if (scout) {
       scout.t += dt;
-      scout.a += Math.sin(scout.t * 5) * 2.4 * dt;
-      scout.x += Math.cos(scout.a) * 210 * dt; scout.y += Math.sin(scout.a) * 210 * dt;
+      scout.a += Math.sin(scout.t * 3) * 0.55 * dt;
+      const spd = 150 + scout.t * 160;
+      scout.x += Math.cos(scout.a) * spd * dt; scout.y += Math.sin(scout.a) * spd * dt;
       ctx.strokeStyle = b.trim; ctx.globalAlpha = .55; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(heroAt.x, heroAt.y); ctx.lineTo(scout.x, scout.y); ctx.stroke(); ctx.globalAlpha = 1;
       ctx.fillStyle = C2; ctx.beginPath(); ctx.arc(scout.x, scout.y, 6, 0, 6.29); ctx.fill();
-      if (scout.t > 1.25) { ring(scout.x, scout.y, 44, C2, 4); burst(scout.x, scout.y, 18, C2); scout = null; }
+      if (scout.t > 1.5 || scout.x > W - 30) { ring(scout.x, scout.y, 44, C2, 4); burst(scout.x, scout.y, 18, C2); scout = null; }
     }
     const cap = (CAPS[b.id] ?? [])[phase] ?? '';
     if (cap) { ctx.font = '700 27px "Trebuchet MS", sans-serif'; const tw = ctx.measureText(cap).width; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.roundRect(10, H - 44, tw + 24, 36, 10); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(cap, 22, H - 17); }

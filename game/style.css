@@ -1621,3 +1621,8 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
 }
 #continueRun:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); filter: none; }
 .previewWrap canvas { height: 92px; }
+
+/* button color, final word: dark text on accent, white on the outline RESUME */
+.menuBtn:hover { color: #17203e; }
+#continueRun { color: #fff !important; opacity: 1 !important; filter: none !important; font-weight: 800; }
+#continueRun:hover { color: #fff !important; background: color-mix(in srgb, var(--accent) 22%, transparent); }
