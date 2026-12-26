@@ -1503,3 +1503,11 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
 #selectScreen .selPanel { height: auto; max-height: calc(100dvh - 28px); width: min(1060px, 96vw); margin: 0; }
 .selBody { align-items: start; }
 #brawlerDetail { overflow-y: visible; }
+
+/* detail panel: own scroll area, never spills over the footer */
+#brawlerDetail { max-height: min(580px, calc(100dvh - 235px)); overflow-y: auto; gap: 8px; padding: 13px 15px; }
+.detailAbout { font-size: 13px; line-height: 1.45; }
+.detailSuper { font-size: 12.5px; line-height: 1.45; padding: 8px 11px; }
+.detailTip { font-size: 12.5px; line-height: 1.45; }
+.detailTop h2 { font-size: 23px; }
+.bicon.big { width: 54px; height: 54px; }
