@@ -1091,6 +1091,7 @@ function fireBrawler() {
       bleed: run.pierceBleed > 0 ? dmg * run.pierceBleed : 0,
     });
   }
+  burst(hero.x + Math.sin(aim) * (brawler.radius + 0.35), hero.z + Math.cos(aim) * (brawler.radius + 0.35), 2, 'spark');
   explodeNext = false;
   nextCrit = false;                                           // a queued crit belongs to the shot that just left
   reachNextT = 0;
@@ -3198,6 +3199,10 @@ function update(dt) {
     shoveMul: (run.peepAnchor && peep) ? 0                    // STEADY HAND: nothing moves you while you fly
       : (run.anchored && stillT > 1.5) ? 0                    // HUNKER / ANCHOR
       : (run.pfSpongy && puffCharge > 0) ? 0.3 : 1 });        // SPONGY
+  if (state === 'title' && Math.random() < 0.06) {
+    const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 9;
+    burst(hero.x + Math.sin(a) * r, hero.z + Math.cos(a) * r, 2, 'spark');
+  }
   if (state !== 'playing') return;
   updateShots(dt);
   if (state !== 'playing') return;
