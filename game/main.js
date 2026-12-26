@@ -666,7 +666,7 @@ function build() {
     else openSelect();
   });
   $('pickBtn').addEventListener('click', openSelect);
-  $('backBtn').addEventListener('click', () => $('selectScreen').classList.remove('show'));
+  $('backBtn').addEventListener('click', () => { $('selectScreen').classList.remove('show'); if (state === 'title') $('title').classList.add('show'); });
 
   // ---- touch screens: twin sticks instead of keys and mouse
   document.body.classList.toggle('touch', isTouch);
@@ -705,7 +705,7 @@ function build() {
   }, true);
 }
 
-function openSelect() { $('selectScreen').classList.add('show'); }
+function openSelect() { $('title').classList.remove('show'); $('selectScreen').classList.add('show'); }
 
 function chooseBrawler(i) {
   brawlerIndex = (i + BRAWLERS.length) % BRAWLERS.length;

@@ -1458,3 +1458,10 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
   #selectScreen .card .disc { width: 36px; height: 36px; }
   .selHead .selTitle { font-size: 22px !important; }
 }
+
+/* select cards leaner still (stats live in the detail panel) + board hugs content */
+#selectScreen .card .stat { display: none; }
+#selectScreen .card { padding: 9px 8px 7px; }
+#selectScreen #brawlers { gap: 8px; }
+.roleHead { margin-top: 8px; padding-bottom: 3px; }
+#board { align-self: start; }
