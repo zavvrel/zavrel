@@ -2111,7 +2111,7 @@ function superShove(e, ux, uz, force) {
 }
 
 function castSuper(echo = false) {
-  const S = (1 + rampForWave(wave) * 1.5) * (1 + run.superDamage) * (echo ? 0.55 : 1);   // supers outrun the garden, and keep meaning
+  const S = (1 + rampForWave(wave) * 1.5) * (1 + run.superDamage) * (echo ? 0.55 : 1) * 0.82;   // balance pass: supers hit ~18% softer base   // supers outrun the garden, and keep meaning
   if (!echo) {
     superCharge = 0;
     superReadyPrev = false;
