@@ -47,6 +47,16 @@ const CLASSES = [
 
 // ---- animated preview in the detail panel: the brawler's shots, then their super, on loop
 let prevRaf = null;
+const CAPS = {
+  grizz: ['Shotgun: 5 pellets', 'SUPER: shockwave'], pip: ['One piercing slug', 'SUPER: rail beam'],
+  jolt: ['Rapid arcing shots', 'SUPER: overdrive'], cinder: ['Lobbed pods burst', 'SUPER: meteor rain'],
+  thorn: ['Triple burst', 'SUPER: bull rush'], moss: ['Twin seeds', 'SUPER: heal + ring'],
+  sable: ['One heavy blade', 'SUPER: cull slash'], wren: ['Twin heavy pellets', 'SUPER: hedge ring'],
+  nix: ['Fast blades', 'SUPER: shadow step'], quill: ['3 needles converge', 'SUPER: triple rails'],
+  bram: ['One huge rock', 'SUPER: earthsplit'], fern: ['Twin seeds', 'SUPER: root + poison'],
+  puff: ['Hold to charge, release to pop', 'SUPER: radial torpedoes'], hornet: ['Stingers curve in', 'SUPER: steer the scout'],
+  trill: ['Blooms form a triangle', 'SUPER: mega bloom'],
+};
 // Animated preview, driven by the brawler's real fire data: pellet counts, spread,
 // speeds, ranges, lob arcs and converge points all mirror the game (canvas-scaled).
 function startPreview(b) {
@@ -58,12 +68,12 @@ function startPreview(b) {
   const W = cv.width, H = cv.height, S = 15;                       // px per world unit
   const F = b.fire;
   const hero = { x: W * 0.14, y: H * 0.58 };
-  const dummies = [{ x: W * 0.68, y: H * 0.3 }, { x: W * 0.82, y: H * 0.64 }, { x: W * 0.56, y: H * 0.82 }];
+  const dummies = [{ x: W * 0.68, y: H * 0.3, hp: 100 }, { x: W * 0.82, y: H * 0.64, hp: 100 }, { x: W * 0.56, y: H * 0.82, hp: 100 }];
   const rangePx = Math.min(F.range * S, W - hero.x - 14);
-  const spdPx = F.speed * S;
+  const spdPx = F.speed * S * 0.72;
   const meet = F.converge ? { x: hero.x + rangePx * 0.72, y: hero.y } : null;
   let shots = [], parts = [], rings = [], beams = [], sched = [], phase = 0, t = 0, last = performance.now(), tri = null, sac = 0, scout = null, heroAt = { ...hero };
-  const shot = (a, o = {}) => shots.push({ x: heroAt.x + 13, y: heroAt.y, a, sp: o.sp ?? spdPx, curve: o.curve || 0, home: o.home || null, size: Math.max(3, o.size ?? F.size * S * 1.5), lob: o.lob || 0, tx: o.tx, ty: o.ty, sx: heroAt.x + 13, sy: heroAt.y, t: 0, life: o.life ?? (rangePx / spdPx) * 1.15, col: o.col || null });
+  const shot = (a, o = {}) => shots.push({ x: heroAt.x + 13, y: heroAt.y, a, sp: o.sp ?? spdPx, curve: o.curve || 0, home: o.home || null, size: Math.max(5, o.size ?? F.size * S * 1.7), lob: o.lob || 0, tx: o.tx, ty: o.ty, sx: heroAt.x + 13, sy: heroAt.y, t: 0, life: o.life ?? (rangePx / spdPx) * 1.15, col: o.col || null });
   const burst = (x, y, n, col) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 30 + Math.random() * 120; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: .35 + Math.random() * .4, col }); } };
   const ring = (x, y, r, col, w = 2.5) => rings.push({ x, y, r: 2, max: r, t: 0, life: .55, col, w });
   const every = (dt, n, fn) => { for (let i = 0; i < n; i++) sched.push({ at: i * dt, fn }); };
@@ -118,14 +128,18 @@ function startPreview(b) {
   function frame(now) {
     if (!$('brawlerPreview') || !$('selectScreen').classList.contains('show')) return;
     const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
-    if (t > 3.4) { t = 0; phase = 1 - phase; shots = []; parts = []; rings = []; beams = []; sched = []; tri = null; sac = 0; scout = null; heroAt = { ...hero }; $('previewTag').textContent = phase ? 'SUPER' : 'ATTACK'; (phase ? superDemo : attackDemo)(); }
+    if (t > 3.4) { t = 0; phase = 1 - phase; dummies.forEach(d => d.hp = 100); shots = []; parts = []; rings = []; beams = []; sched = []; tri = null; sac = 0; scout = null; heroAt = { ...hero }; $('previewTag').textContent = phase ? 'SUPER' : 'ATTACK'; (phase ? superDemo : attackDemo)(); }
     for (let i = sched.length - 1; i >= 0; i--) if (t >= sched[i].at) { const f = sched[i].fn; sched.splice(i, 1); f(); }
     if (sac > 0) sac = Math.min(1, sac + dt / 1.15);
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(255,255,255,.045)';
     ctx.beginPath(); ctx.ellipse(W / 2, H / 2, W * .46, H * .42, 0, 0, 6.29); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1.5; ctx.stroke();
-    for (const d of dummies) { ctx.fillStyle = '#5b6472'; ctx.beginPath(); ctx.arc(d.x, d.y, 11, 0, 6.29); ctx.fill(); ctx.fillStyle = '#ffd7d7'; ctx.fillRect(d.x - 5, d.y - 17, 10, 3); }
+    for (const d of dummies) {
+      ctx.fillStyle = d.hp > 0 ? '#5b6472' : '#39404c'; ctx.beginPath(); ctx.arc(d.x, d.y, 12, 0, 6.29); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(d.x - 14, d.y - 24, 28, 6);
+      ctx.fillStyle = d.hp > 40 ? '#7de08a' : '#e35d5d'; ctx.fillRect(d.x - 13, d.y - 23, 26 * d.hp / 100, 4);
+    }
     if (tri && tri.length > 1) {
       ctx.strokeStyle = b.trim; ctx.lineWidth = 3; ctx.globalAlpha = .85;
       ctx.beginPath();
@@ -165,7 +179,7 @@ function startPreview(b) {
       ctx.fillStyle = s.col || b.color; ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, 6.29); ctx.fill();
       ctx.globalAlpha = .35; ctx.beginPath(); ctx.arc(s.x - Math.cos(s.a) * 8, s.y - Math.sin(s.a) * 8, s.size * .6, 0, 6.29); ctx.fill(); ctx.globalAlpha = 1;
       let dead = s.t > s.life || s.x > W + 20 || s.x < -20 || s.y < -20 || s.y > H + 20;
-      for (const d of dummies) if (Math.hypot(s.x - d.x, s.y - d.y) < 13 + s.size) { burst(s.x, s.y, 7, b.color); dead = true; break; }
+      for (const d of dummies) if (d.hp > 0 && Math.hypot(s.x - d.x, s.y - d.y) < 14 + s.size) { d.hp = Math.max(0, d.hp - F.damage * 0.12); burst(s.x, s.y, 7, b.color); dead = true; break; }
       if (dead) shots.splice(i, 1);
     }
     for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; ctx.globalAlpha = Math.max(0, 1 - p.t / p.life); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, 6.29); ctx.fill(); ctx.globalAlpha = 1; if (p.t > p.life) parts.splice(i, 1); }
@@ -179,6 +193,8 @@ function startPreview(b) {
       ctx.fillStyle = C2; ctx.beginPath(); ctx.arc(scout.x, scout.y, 6, 0, 6.29); ctx.fill();
       if (scout.t > 1.25) { ring(scout.x, scout.y, 44, C2, 4); burst(scout.x, scout.y, 18, C2); scout = null; }
     }
+    const cap = (CAPS[b.id] ?? [])[phase] ?? '';
+    if (cap) { ctx.font = '700 27px "Trebuchet MS", sans-serif'; const tw = ctx.measureText(cap).width; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.roundRect(10, H - 44, tw + 24, 36, 10); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(cap, 22, H - 17); }
     ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(heroAt.x, heroAt.y, 13, 0, 6.29); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(heroAt.x, heroAt.y, 13, 0, 6.29); ctx.stroke();
     if (sac > 0) { ctx.fillStyle = b.trim; ctx.globalAlpha = .85; ctx.beginPath(); ctx.arc(heroAt.x, heroAt.y - 16, 4 + sac * 11, 0, 6.29); ctx.fill(); ctx.globalAlpha = 1; }

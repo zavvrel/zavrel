@@ -1612,3 +1612,12 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
 .menuBtn:hover { filter: brightness(1.06); box-shadow: 0 4px 12px rgba(0,0,0,.35); }
 .menuBtn:active { border-bottom-width: 2px; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
 #pickBtn, #playBtn, .detailSelect { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)); color: #17203e; }
+
+/* RESUME: secondary outline style, always readable */
+#continueRun {
+  background: transparent; color: #dbe7ff; text-shadow: none; opacity: 1; filter: none;
+  border: 2px solid color-mix(in srgb, var(--accent) 70%, #000); border-bottom-width: 4px;
+  box-shadow: none; font-weight: 700;
+}
+#continueRun:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); filter: none; }
+.previewWrap canvas { height: 92px; }
