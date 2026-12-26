@@ -1521,3 +1521,11 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
 @media (max-width: 760px) {
   #brawlerDetail { max-height: 38dvh; }
 }
+
+/* squeeze detail content so stats + SELECT fit without inner scrolling at 720p */
+#brawlerDetail { gap: 7px; padding: 12px 14px; }
+.detailAbout { line-height: 1.4; }
+.detailSuper { padding: 7px 10px; line-height: 1.4; }
+.detailTip { line-height: 1.4; }
+.detailStats { gap: 2px; }
+.detailTop { gap: 10px; }
