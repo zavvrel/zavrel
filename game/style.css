@@ -1511,3 +1511,13 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
 .detailTip { font-size: 12.5px; line-height: 1.45; }
 .detailTop h2 { font-size: 23px; }
 .bicon.big { width: 54px; height: 54px; }
+
+/* select panel: fit-content up to viewport cap; detail scrolls inside its cell */
+#selectScreen .selPanel { display: flex; flex-direction: column; height: auto; max-height: calc(100dvh - 28px); }
+.selBody { flex: 1 1 auto; min-height: 0; align-items: stretch; }
+#brawlerDetail { max-height: 100%; overflow-y: auto; }
+.detailAbout { font-size: 12.5px; }
+.detailSuper { font-size: 12px; }
+@media (max-width: 760px) {
+  #brawlerDetail { max-height: 38dvh; }
+}
