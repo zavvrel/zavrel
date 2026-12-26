@@ -645,7 +645,7 @@ function build() {
     barTrackMat, barFillMat, chestMat, chestLidMat, chestBandMat, chestGlowMat
   }));
   buildBrawlerCards(brawlerIndex, chooseBrawler);
-  paintBrawlerDetail(BRAWLERS[brawlerIndex], brawlerIndex, chooseBrawler, true);
+  paintBrawlerDetail(BRAWLERS[brawlerIndex], brawlerIndex, chooseBrawler, true, () => startRound());
 
   // ---- your name, and the board of best runs
   const nameInput = $('nameInput');
@@ -711,7 +711,7 @@ function chooseBrawler(i) {
   brawlerIndex = (i + BRAWLERS.length) % BRAWLERS.length;
   brawler = BRAWLERS[brawlerIndex];
   document.querySelectorAll('#brawlers .card').forEach(el => el.classList.toggle('sel', Number(el.dataset.i) === brawlerIndex));
-  paintBrawlerDetail(brawler, brawlerIndex, chooseBrawler, true);
+  paintBrawlerDetail(brawler, brawlerIndex, chooseBrawler, true, () => startRound());
   saved.set('brawler', brawler.id);
   paintBest();
   paintPlayer();

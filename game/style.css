@@ -1558,3 +1558,23 @@ body:not([data-state="playing"]):not([data-state="paused"]) #pressure { display:
 .detailAbout { font-size: 11.5px; line-height: 1.35; }
 .detailTip { font-size: 11.5px; }
 #brawlerDetail { gap: 5px; }
+
+/* ---- final consistency: fixed select size, readable buttons, clean logo shadow ---- */
+.hero h1 {
+  background: none; -webkit-background-clip: initial; background-clip: initial; -webkit-text-fill-color: currentColor;
+  color: #fff; filter: none;
+  text-shadow: 0 3px 0 color-mix(in srgb, var(--accent) 65%, #000), 0 10px 26px color-mix(in srgb, var(--background) 45%, transparent);
+}
+.menuBtn {
+  background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 82%, #000));
+  color: #fff; text-shadow: 0 2px 3px rgba(0,0,0,.5);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 5px 0 color-mix(in srgb, var(--accent) 45%, #000);
+  border-bottom: 5px solid color-mix(in srgb, var(--accent) 45%, #000);
+}
+.menuBtn:hover { filter: brightness(1.1); transform: none; box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 5px 0 color-mix(in srgb, var(--accent) 45%, #000); }
+.menuBtn:active { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(255,255,255,.25), 0 2px 0 color-mix(in srgb, var(--accent) 45%, #000); }
+#pickBtn { box-shadow: inset 0 3px 0 rgba(255,255,255,.4), 0 7px 0 color-mix(in srgb, var(--accent) 45%, #000), 0 16px 30px color-mix(in srgb, var(--background) 50%, transparent); }
+#pickBtn:hover { box-shadow: inset 0 3px 0 rgba(255,255,255,.4), 0 7px 0 color-mix(in srgb, var(--accent) 45%, #000), 0 16px 30px color-mix(in srgb, var(--background) 50%, transparent); }
+#selectScreen .selPanel { height: min(660px, calc(100dvh - 28px)); }
+.selBody { flex: 1 1 auto; min-height: 0; }
+#brawlerDetail { align-self: stretch; max-height: none; height: 100%; overflow-y: auto; }

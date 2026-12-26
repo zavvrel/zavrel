@@ -9,7 +9,7 @@ function iconSvg(b, big = false) {
 }
 
 // The read on a brawler: portrait, blurb, how the super works, a tip — and SELECT.
-function paintBrawlerDetail(b, i, chooseBrawler, isSel = false) {
+function paintBrawlerDetail(b, i, chooseBrawler, isSel = false, onBrawl = null) {
   viewing = i;
   if (isSel) selectedIdx = i;
   const info = INFO[b.id] ?? { about: b.blurb, super: '', tip: '' };
@@ -25,8 +25,8 @@ function paintBrawlerDetail(b, i, chooseBrawler, isSel = false) {
     <div class="detailStats">
       ${statRow('HP', b.stats.hp, b.color)}${statRow('SPD', b.stats.speed, b.color)}${statRow('RNG', b.stats.range, b.color)}
     </div>
-    <button class="menuBtn detailSelect" id="detailSelect" ${selected ? 'disabled' : ''}>${selected ? 'SELECTED' : 'SELECT ' + b.name}</button>`;
-  $('detailSelect').addEventListener('click', () => chooseBrawler(viewing));
+    <button class="menuBtn detailSelect" id="detailSelect">${selected ? 'BRAWL AS ' + b.name : 'SELECT ' + b.name}</button>`;
+  $('detailSelect').addEventListener('click', () => { if (selected) onBrawl?.(); else chooseBrawler(viewing); });
 }
 
 const $ = id => document.getElementById(id);
@@ -59,7 +59,7 @@ function buildBrawlerCards(brawlerIndex, chooseBrawler, showDetail = null) {
     <div class="roleHead">${cls}</div>
     ${ids.map(id => { const i = BRAWLERS.findIndex(b => b.id === id); return cardHtml(BRAWLERS[i], i); }).join('')}
   `).join('');
-  $('brawlers').querySelectorAll('.card').forEach(card => card.addEventListener('click', () => { const i = Number(card.dataset.i); (showDetail ?? paintBrawlerDetail)(BRAWLERS[i], i, chooseBrawler, i === selectedIdx); }));
+  $('brawlers').querySelectorAll('.card').forEach(card => card.addEventListener('click', () => chooseBrawler(Number(card.dataset.i))));   // click = select: ring + detail follow
   const sel = $('brawlers').querySelector('.card.sel');
   if (sel) sel.scrollIntoView({ block: 'nearest' });
 }
